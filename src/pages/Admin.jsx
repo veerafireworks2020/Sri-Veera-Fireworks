@@ -2748,7 +2748,7 @@ export function AdminOrders() {
   const [orders, setOrders]           = useState([]);
   const [loading, setLoading]         = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterYear, setFilterYear]   = useState('all');
+  const [filterYear, setFilterYear]   = useState(new Date().getFullYear());
   const [filterMonth, setFilterMonth] = useState('all');
 
   const fetchOrders = useCallback(async () => {
@@ -2950,7 +2950,8 @@ export function AdminOrders() {
 export function AdminDashboard() {
   const [orders, setOrders]   = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filterYear, setFilterYear] = useState('all');
+  const curYear = new Date().getFullYear();
+  const [filterYear, setFilterYear] = useState(curYear);
 
   useEffect(() => {
     api('/orders?order=created_at.desc')
@@ -2967,27 +2968,27 @@ export function AdminDashboard() {
   };
 
   const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const years  = [...new Set([new Date().getFullYear(), ...orders.map(o => new Date(o.created_at).getFullYear())])].sort((a,b) => b-a);
-  const curYear = new Date().getFullYear();
+  const years  = [...new Set([curYear, ...orders.map(o => new Date(o.created_at).getFullYear())])].sort((a,b) => b-a);
+  const thisMonth = new Date().getMonth();
 
-  const totalRevenue    = orders.reduce((s, o) => s + getOrderTotal(o), 0);
-  const thisYearOrders  = orders.filter(o => new Date(o.created_at).getFullYear() === curYear);
-  const thisYearRevenue = thisYearOrders.reduce((s, o) => s + getOrderTotal(o), 0);
-  const thisMonth       = new Date().getMonth();
-  const thisMonthOrders = thisYearOrders.filter(o => new Date(o.created_at).getMonth() === thisMonth);
-  const thisMonthRevenue= thisMonthOrders.reduce((s, o) => s + getOrderTotal(o), 0);
+  const totalRevenue     = orders.reduce((s, o) => s + getOrderTotal(o), 0);
+  const thisYearOrders   = orders.filter(o => new Date(o.created_at).getFullYear() === curYear);
+  const thisYearRevenue  = thisYearOrders.reduce((s, o) => s + getOrderTotal(o), 0);
+  const thisMonthOrders  = thisYearOrders.filter(o => new Date(o.created_at).getMonth() === thisMonth);
+  const thisMonthRevenue = thisMonthOrders.reduce((s, o) => s + getOrderTotal(o), 0);
 
   const yearStats = years.map(yr => {
     const yo = orders.filter(o => new Date(o.created_at).getFullYear() === yr);
     return { year: yr, count: yo.length, revenue: yo.reduce((s, o) => s + getOrderTotal(o), 0) };
   });
 
-  const baseForMonth = filterYear === 'all' ? orders : orders.filter(o => new Date(o.created_at).getFullYear() === parseInt(filterYear));
+  const baseForMonth = orders.filter(o => new Date(o.created_at).getFullYear() === filterYear);
   const monthStats = MONTHS.map((m, idx) => {
     const mo = baseForMonth.filter(o => new Date(o.created_at).getMonth() === idx);
     return { month: m, idx, count: mo.length, revenue: mo.reduce((s, o) => s + getOrderTotal(o), 0) };
   });
   const maxMonthRev = Math.max(...monthStats.map(m => m.revenue), 1);
+  const selectedYearStat = yearStats.find(y => y.year === filterYear) || { count: 0, revenue: 0 };
 
   if (loading) return (
     <div className="adm-page-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 300 }}>
@@ -2997,92 +2998,128 @@ export function AdminDashboard() {
 
   return (
     <div className="adm-page-container">
-      <div className="adm-page-header mb-4">
-        <h1 className="adm-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <TrendingUp color="#ff6b35" /> Dashboard
+
+      {/* ── Header ───────────────────────────────────────────────────────────── */}
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ fontSize: '1.4rem', fontWeight: 900, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
+          <TrendingUp size={22} color="#ff6b35" /> Dashboard
         </h1>
-        <p className="adm-sub">Overview of all order enquiries and revenue.</p>
+        <p style={{ fontSize: '0.82rem', color: '#94a3b8', marginTop: 4, margin: 0 }}>Sri Veera Fireworks · Order overview</p>
       </div>
 
-      {/* ── Top stat cards ──────────────────────────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 14, marginBottom: 24 }}>
+      {/* ── Top KPI cards ────────────────────────────────────────────────────── */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, marginBottom: 20 }}>
         {[
-          { label: 'Total Orders',      value: orders.length,                                         icon: <ShoppingCart size={22} color="#ff6b35"/>, bg: '#fff5ef', border: '#fed7aa', val_color: '#ff6b35' },
-          { label: 'Total Revenue',     value: `₹${totalRevenue.toLocaleString('en-IN')}`,            icon: <TrendingUp   size={22} color="#22c55e"/>, bg: '#f0fdf4', border: '#86efac', val_color: '#16a34a' },
-          { label: `${curYear} Orders`, value: thisYearOrders.length,                                 icon: <Star         size={22} color="#8b5cf6"/>, bg: '#faf5ff', border: '#c4b5fd', val_color: '#7c3aed' },
-          { label: `${curYear} Revenue`,value: `₹${thisYearRevenue.toLocaleString('en-IN')}`,         icon: <ArrowUpRight size={22} color="#0ea5e9"/>, bg: '#f0f9ff', border: '#7dd3fc', val_color: '#0284c7' },
-          { label: 'This Month Orders', value: thisMonthOrders.length,                                icon: <Clock        size={22} color="#f59e0b"/>, bg: '#fffbeb', border: '#fde68a', val_color: '#d97706' },
-          { label: 'This Month Rev.',   value: `₹${thisMonthRevenue.toLocaleString('en-IN')}`,        icon: <CheckCircle  size={22} color="#10b981"/>, bg: '#ecfdf5', border: '#6ee7b7', val_color: '#059669' },
-        ].map(card => (
-          <div key={card.label} style={{ background: card.bg, border: `1.5px solid ${card.border}`, borderRadius: 12, padding: '14px 16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-              {card.icon}
-              <span style={{ fontSize: '0.73rem', fontWeight: 600, color: '#64748b' }}>{card.label}</span>
+          { label: 'All-time Orders',   value: orders.length,                                  icon: <ShoppingCart size={18}/>, accent: '#ff6b35', bg: '#fff5ef', border: '#fed7aa' },
+          { label: 'All-time Revenue',  value: `₹${totalRevenue.toLocaleString('en-IN')}`,     icon: <TrendingUp   size={18}/>, accent: '#16a34a', bg: '#f0fdf4', border: '#86efac' },
+          { label: `${curYear} Orders`, value: thisYearOrders.length,                          icon: <Star         size={18}/>, accent: '#7c3aed', bg: '#faf5ff', border: '#c4b5fd' },
+          { label: `${curYear} Revenue`,value: `₹${thisYearRevenue.toLocaleString('en-IN')}`,  icon: <ArrowUpRight size={18}/>, accent: '#0284c7', bg: '#f0f9ff', border: '#7dd3fc' },
+          { label: 'This Month Orders', value: thisMonthOrders.length,                         icon: <Clock        size={18}/>, accent: '#d97706', bg: '#fffbeb', border: '#fde68a' },
+          { label: 'This Month Rev.',   value: `₹${thisMonthRevenue.toLocaleString('en-IN')}`, icon: <CheckCircle  size={18}/>, accent: '#059669', bg: '#ecfdf5', border: '#6ee7b7' },
+        ].map(c => (
+          <div key={c.label} style={{ background: c.bg, border: `1.5px solid ${c.border}`, borderRadius: 12, padding: '14px 16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 10, color: c.accent }}>
+              {c.icon}
+              <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b', letterSpacing: '0.3px' }}>{c.label}</span>
             </div>
-            <div style={{ fontSize: '1.2rem', fontWeight: 900, color: card.val_color }}>{card.value}</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 900, color: c.accent, lineHeight: 1 }}>{c.value}</div>
           </div>
         ))}
       </div>
 
-      {/* ── Year-wise summary ───────────────────────────────────────────────── */}
-      {yearStats.length > 0 && (
-        <div className="adm-card" style={{ marginBottom: 20, padding: '16px 18px' }}>
-          <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 14 }}>Year-wise Summary</div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-            {yearStats.map(y => (
-              <div key={y.year} style={{ background: y.year === curYear ? '#fff5ef' : '#f8fafc', border: `1.5px solid ${y.year === curYear ? '#fed7aa' : '#e2e8f0'}`, borderRadius: 10, padding: '10px 16px', minWidth: 140 }}>
-                <div style={{ fontWeight: 900, color: '#ff6b35', fontSize: '1.1rem' }}>{y.year}</div>
-                <div style={{ fontSize: '0.82rem', color: '#475569', marginTop: 3 }}>{y.count} orders</div>
-                <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a', marginTop: 2 }}>₹{y.revenue.toLocaleString('en-IN')}</div>
-              </div>
-            ))}
-          </div>
+      {/* ── Year tabs ────────────────────────────────────────────────────────── */}
+      <div className="adm-card" style={{ padding: '18px 20px', marginBottom: 16 }}>
+        <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.8px', marginBottom: 14 }}>
+          Year-wise Breakdown
         </div>
-      )}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          {yearStats.map(y => {
+            const active = y.year === filterYear;
+            return (
+              <button
+                key={y.year}
+                onClick={() => setFilterYear(y.year)}
+                style={{
+                  background: active ? '#ff6b35' : '#f8fafc',
+                  border: `1.5px solid ${active ? '#ff6b35' : '#e2e8f0'}`,
+                  borderRadius: 10, padding: '10px 18px', cursor: 'pointer',
+                  textAlign: 'left', transition: 'all 0.15s', minWidth: 130,
+                }}
+              >
+                <div style={{ fontWeight: 900, fontSize: '1rem', color: active ? '#fff' : '#ff6b35' }}>{y.year}</div>
+                <div style={{ fontSize: '0.75rem', color: active ? 'rgba(255,255,255,0.8)' : '#64748b', marginTop: 3 }}>{y.count} orders</div>
+                <div style={{ fontSize: '0.85rem', fontWeight: 700, color: active ? '#fff' : '#0f172a', marginTop: 1 }}>₹{y.revenue.toLocaleString('en-IN')}</div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-      {/* ── Month-wise bar chart ─────────────────────────────────────────────── */}
-      <div className="adm-card" style={{ padding: '16px 18px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-          <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-            Month-wise Summary
+      {/* ── Monthly chart for selected year ──────────────────────────────────── */}
+      <div className="adm-card" style={{ padding: '18px 20px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18, flexWrap: 'wrap', gap: 8 }}>
+          <div>
+            <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.8px' }}>
+              Monthly Breakdown · {filterYear}
+            </div>
+            <div style={{ fontSize: '0.82rem', color: '#475569', marginTop: 4 }}>
+              <strong style={{ color: '#0f172a' }}>{selectedYearStat.count}</strong> orders &nbsp;·&nbsp;
+              <strong style={{ color: '#ff6b35' }}>₹{selectedYearStat.revenue.toLocaleString('en-IN')}</strong>
+            </div>
           </div>
-          <CustomSelect
-            value={filterYear}
-            onChange={val => setFilterYear(val)}
-            options={[{ value: 'all', label: 'All Years' }, ...years.map(y => ({ value: y, label: String(y) }))]}
-            minWidth={130}
-          />
         </div>
 
         {/* Bar chart */}
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 140, overflowX: 'auto', paddingBottom: 4 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 5, height: 150, paddingBottom: 4 }}>
           {monthStats.map(m => {
             const pct = maxMonthRev > 0 ? (m.revenue / maxMonthRev) * 100 : 0;
-            const isCurrentMonth = m.idx === thisMonth && (filterYear === 'all' || parseInt(filterYear) === curYear);
+            const isNow = m.idx === thisMonth && filterYear === curYear;
+            const hasData = m.count > 0;
             return (
-              <div key={m.month} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flex: '1 0 40px', minWidth: 40 }}>
-                {m.count > 0 && (
-                  <div style={{ fontSize: '0.65rem', fontWeight: 700, color: '#64748b', whiteSpace: 'nowrap' }}>
-                    {m.count}
-                  </div>
+              <div key={m.month} title={hasData ? `${m.month}: ${m.count} orders · ₹${m.revenue.toLocaleString('en-IN')}` : m.month}
+                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flex: '1 0 0', minWidth: 0 }}>
+                {hasData && (
+                  <span style={{ fontSize: '0.6rem', fontWeight: 800, color: isNow ? '#ff6b35' : '#64748b' }}>{m.count}</span>
                 )}
-                <div style={{ width: '100%', borderRadius: '4px 4px 0 0', background: m.count === 0 ? '#f1f5f9' : isCurrentMonth ? '#ff6b35' : '#fb923c', height: `${Math.max(pct, m.count > 0 ? 6 : 2)}%`, transition: 'height 0.3s', position: 'relative', minHeight: m.count > 0 ? 6 : 2 }} />
-                <div style={{ fontSize: '0.68rem', fontWeight: 600, color: isCurrentMonth ? '#ff6b35' : '#64748b' }}>{m.month}</div>
+                <div style={{
+                  width: '100%', borderRadius: '4px 4px 0 0',
+                  background: !hasData ? '#f1f5f9' : isNow ? '#ff6b35' : '#fb923c',
+                  height: `${Math.max(pct, hasData ? 8 : 2)}%`,
+                  minHeight: hasData ? 8 : 2,
+                  transition: 'height 0.3s ease',
+                  boxShadow: isNow ? '0 2px 8px rgba(255,107,53,0.4)' : 'none',
+                }} />
+                <span style={{ fontSize: '0.62rem', fontWeight: 600, color: isNow ? '#ff6b35' : '#94a3b8', whiteSpace: 'nowrap' }}>{m.month}</span>
               </div>
             );
           })}
         </div>
 
-        {/* Month detail cards for months with data */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 16 }}>
-          {monthStats.filter(m => m.count > 0).map(m => (
-            <div key={m.month} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '7px 12px', minWidth: 110 }}>
-              <div style={{ fontWeight: 700, color: '#0ea5e9', fontSize: '0.85rem' }}>{m.month}</div>
-              <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: 2 }}>{m.count} orders</div>
-              <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>₹{m.revenue.toLocaleString('en-IN')}</div>
-            </div>
-          ))}
-        </div>
+        {/* Month detail chips */}
+        {monthStats.some(m => m.count > 0) && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 20, paddingTop: 16, borderTop: '1px solid #f1f5f9' }}>
+            {monthStats.filter(m => m.count > 0).map(m => {
+              const isNow = m.idx === thisMonth && filterYear === curYear;
+              return (
+                <div key={m.month} style={{
+                  background: isNow ? '#fff5ef' : '#f8fafc',
+                  border: `1px solid ${isNow ? '#fed7aa' : '#e2e8f0'}`,
+                  borderRadius: 8, padding: '7px 13px',
+                }}>
+                  <div style={{ fontWeight: 800, color: isNow ? '#ff6b35' : '#0ea5e9', fontSize: '0.8rem' }}>{m.month}</div>
+                  <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: 2 }}>{m.count} orders</div>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a' }}>₹{m.revenue.toLocaleString('en-IN')}</div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {selectedYearStat.count === 0 && (
+          <div style={{ textAlign: 'center', padding: '32px 0', color: '#94a3b8', fontSize: '0.85rem' }}>
+            No orders in {filterYear}
+          </div>
+        )}
       </div>
     </div>
   );
