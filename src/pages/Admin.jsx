@@ -4046,7 +4046,7 @@ export function AdminMonthlyCollections() {
             totalMonths:    scheme.duration_months,
             monthlyAmount:  scheme.monthly_amount,
             bonusAmount:    scheme.bonus_amount || 0,
-            receiptNo:      `SVF-${Date.now().toString().slice(-6)}`,
+            receiptNo:      Date.now().toString().slice(-6),
           }),
         }).catch(() => {});
       }
@@ -4664,7 +4664,7 @@ export function AdminCustomerDetail() {
             totalMonths:    scheme.duration_months,
             monthlyAmount:  scheme.monthly_amount,
             bonusAmount:    scheme.bonus_amount || 0,
-            receiptNo:      `SVF-${Date.now().toString().slice(-6)}`,
+            receiptNo:      Date.now().toString().slice(-6),
           }),
         }).catch(() => {});
       }
