@@ -105,6 +105,56 @@ function ProductCard({ product }) {
   )
 }
 
+// ─── Promo Section with slide-in animation ───────────────────────────────────
+function PromoSection({ images, whatsapp }) {
+  const ref = useRef(null)
+  const [visible, setVisible] = useState(false)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const obs = new IntersectionObserver(
+      ([entry]) => { if (entry.isIntersecting) { setVisible(true); obs.disconnect() } },
+      { threshold: 0.15 }
+    )
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [])
+
+  return (
+    <section ref={ref} style={{ background: '#111', padding: '4px 0 0', overflow: 'hidden' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${images.length}, 1fr)`, gap: 4 }}>
+        {images.map((img, i) => {
+          const fromLeft = i % 2 === 0
+          const wa = whatsapp || '918300057711'
+          return (
+            <a
+              key={img.id}
+              href={`https://wa.me/${wa}?text=${encodeURIComponent('Hi Sri Veera Fireworks! I am interested in joining the Monthly Savings Scheme (சீட்டு திட்டம்). Please share more details.')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ display: 'block', cursor: 'pointer' }}
+            >
+              <img
+                src={img.image_url}
+                alt={`Promo ${i + 1}`}
+                loading="lazy"
+                style={{
+                  width: '100%',
+                  display: 'block',
+                  transform: visible ? 'translateX(0)' : `translateX(${fromLeft ? '-100%' : '100%'})`,
+                  opacity: visible ? 1 : 0,
+                  transition: `transform 0.75s cubic-bezier(0.22,1,0.36,1) ${i * 0.1}s, opacity 0.75s ease ${i * 0.1}s`,
+                }}
+              />
+            </a>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
 // ─── Home Page ────────────────────────────────────────────────────────────────
 export default function Home() {
   useSEO({
@@ -114,6 +164,17 @@ export default function Home() {
   })
 
   const { products, loading, siteSettings } = useShop()
+
+  // ── Promo images from Supabase ─────────────────────────────────────────────
+  const [promoImages, setPromoImages] = useState([])
+  useEffect(() => {
+    fetch(`${SUPABASE_URL}/rest/v1/promo_images?select=*&order=sort_order.asc,created_at.asc`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
+    })
+      .then(r => r.json())
+      .then(data => { if (Array.isArray(data)) setPromoImages(data) })
+      .catch(() => {})
+  }, [])
 
   // ── Hero banners from Supabase ─────────────────────────────────────────────
   const [banners, setBanners] = useState([])
@@ -204,6 +265,11 @@ export default function Home() {
         </section>
       )}
 
+
+      {/* ── Promo Images ─────────────────────────────────────────────── */}
+      {promoImages.length > 0 && (
+        <PromoSection images={promoImages} whatsapp={siteSettings.whatsapp} />
+      )}
 
       {/* ── Skeleton Loader ──────────────────────────────────────────── */}
       {loading && [0, 1, 2].map(s => (

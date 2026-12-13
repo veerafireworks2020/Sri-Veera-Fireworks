@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, createContext, useContext, useRef } from 'react';
-import { Outlet, NavLink, useNavigate, Navigate } from 'react-router-dom';
+import { Outlet, NavLink, useNavigate, useParams, Navigate } from 'react-router-dom';
 import { downloadAdminOrderPDF } from '../utils/generateOrderPDF';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { toast } from 'react-hot-toast';
@@ -8,7 +8,7 @@ import {
   Search, Plus, Edit2, Trash2, ToggleLeft, ToggleRight,
   Eye, EyeOff, Zap, Sun, Star, Flame,
   Sparkles, Box, Gift, Layers, Shield, TrendingUp, Users,
-  CheckCircle, Clock, XCircle, ArrowUpRight, RefreshCw, Save, Lock, Mail, ChevronDown, Check, Megaphone, Bell, Image, Upload, Settings, ShoppingCart, Download, GripVertical
+  CheckCircle, Clock, XCircle, ArrowUpRight, RefreshCw, Save, Lock, Mail, ChevronDown, Check, Megaphone, Bell, Image, Upload, Settings, ShoppingCart, Download, GripVertical, Copy
 } from 'lucide-react';
 import '../Admin.css';
 import LOGO from '../assets/websitelogo.jpeg';
@@ -49,6 +49,16 @@ export const api = async (path, options = {}) => {
 /* ── Helpers ──────────────────────────────────────── */
 export const fmt = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n);
 export const fmtDate = (d) => new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/* ── Savings Scheme Helpers ───────────────────────── */
+export function generateCouponCode(schemeYear) {
+  const yr    = String(schemeYear).slice(-2);
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let rand = '';
+  for (let i = 0; i < 5; i++) rand += chars[Math.floor(Math.random() * chars.length)];
+  return `SVF${yr}-${rand}`;
+}
+export const SCHEME_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 /* ── Cloudflare R2 Upload / Delete ────────────────── */
 import { uploadToR2, deleteFromR2 } from '../lib/r2.js';
@@ -483,13 +493,20 @@ export function AdminLayout() {
   };
 
   const navItems = [
-    { to: '/admin/dashboard',    label: 'Dashboard',         icon: TrendingUp },
-    { to: '/admin/orders',       label: 'Orders',            icon: ShoppingCart },
-    { to: '/admin/categories',   label: 'Categories',        icon: Tag,             badge: categoryData.length || null },
-    { to: '/admin/products',     label: 'Products',          icon: Package,         badge: products.length || null },
-    { to: '/admin/banners',      label: 'Hero Banners',      icon: Image },
-    { to: '/admin/announcement', label: 'Important Message', icon: Megaphone },
-    { to: '/admin/settings',     label: 'Settings',          icon: Settings },
+    { to: '/admin/dashboard',              label: 'Dashboard',          icon: TrendingUp,  section: 'Store' },
+    { to: '/admin/orders',                 label: 'Orders',             icon: ShoppingCart },
+    { to: '/admin/categories',             label: 'Categories',         icon: Tag,         badge: categoryData.length || null },
+    { to: '/admin/products',               label: 'Products',           icon: Package,     badge: products.length || null },
+    { to: '/admin/banners',                label: 'Hero Banners',       icon: Image },
+    { to: '/admin/promo',                  label: 'Promo Images',       icon: Layers },
+    { to: '/admin/announcement',           label: 'Important Message',  icon: Megaphone },
+    { to: '/admin/settings',               label: 'Settings',           icon: Settings },
+    { to: '/admin/savings/dashboard',      label: 'Scheme Dashboard',   icon: Star,        section: 'Savings Scheme (சீட்டு)' },
+    { to: '/admin/savings/customers',      label: 'All Customers',      icon: Users },
+    { to: '/admin/savings/customers/new',  label: 'Create Customer',    icon: Plus },
+    { to: '/admin/savings/collections',    label: 'Monthly Collections',icon: CheckCircle },
+    { to: '/admin/savings/coupons',        label: 'Coupon Management',  icon: Gift },
+    { to: '/admin/savings/redemptions',    label: 'Redemption History', icon: ArrowUpRight },
   ];
 
   return (
@@ -504,20 +521,23 @@ export function AdminLayout() {
               <img src={LOGO} alt="Sri Veera Fireworks" style={{height:40,width:'auto',objectFit:'contain',borderRadius:8,flexShrink:0}} />
               <div><div className="sb-brand">Sri Veera Fireworks</div><div className="sb-sub">Admin Panel</div></div>
             </div>
-            <div className="sb-section">Navigation</div>
             <nav className="sb-nav">
-              {navItems.map(item => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className={({isActive})=>`sb-item${isActive?' active':''}`}
-                  onClick={()=>setSidebarOpen(false)}
-                >
-                  <item.icon />
-                  <span>{item.label}</span>
-                  {item.badge ? <span className="sb-badge">{item.badge}</span> : null}
-                </NavLink>
+              {navItems.map((item, idx) => (
+                <React.Fragment key={item.to}>
+                  {item.section && (idx === 0 || navItems[idx-1].section !== item.section) && (
+                    <div className="sb-section">{item.section}</div>
+                  )}
+                  <NavLink
+                    to={item.to}
+                    end={item.end}
+                    className={({isActive})=>`sb-item${isActive?' active':''}`}
+                    onClick={()=>setSidebarOpen(false)}
+                  >
+                    <item.icon />
+                    <span>{item.label}</span>
+                    {item.badge ? <span className="sb-badge">{item.badge}</span> : null}
+                  </NavLink>
+                </React.Fragment>
               ))}
             </nav>
             <div className="sb-section">Account</div>
@@ -1793,6 +1813,128 @@ export function AdminProducts() {
 
 
 /* ══════════════════════════════════════════════════
+   PROMO IMAGES  →  /admin/promo
+══════════════════════════════════════════════════ */
+export function AdminPromoImages() {
+  const [images, setImages]   = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+
+  const fetchImages = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await api('/promo_images?order=sort_order.asc,created_at.asc');
+      setImages(data || []);
+    } catch (e) { console.error(e); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { fetchImages(); }, [fetchImages]);
+
+  const handleUpload = async (e) => {
+    const files = Array.from(e.target.files);
+    if (!files.length) return;
+    setUploading(true);
+    try {
+      const { uploadToR2 } = await import('../lib/r2.js');
+      for (const file of files) {
+        const url = await uploadToR2(file);
+        const maxOrder = images.reduce((m, img) => Math.max(m, img.sort_order || 0), 0);
+        await api('/promo_images', {
+          method: 'POST',
+          body: JSON.stringify({ image_url: url, sort_order: maxOrder + 1 }),
+        });
+      }
+      toast.success(`${files.length} image${files.length > 1 ? 's' : ''} uploaded!`);
+      fetchImages();
+    } catch (err) {
+      toast.error('Upload failed: ' + (err.message || 'Unknown error'));
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleDelete = async (img) => {
+    if (!confirm('Delete this promo image?')) return;
+    try {
+      const { deleteFromR2 } = await import('../lib/r2.js');
+      await deleteFromR2(img.image_url);
+      await api(`/promo_images?id=eq.${img.id}`, { method: 'DELETE' });
+      setImages(prev => prev.filter(x => x.id !== img.id));
+      toast.success('Deleted!');
+    } catch (err) {
+      toast.error('Delete failed: ' + (err.message || 'Unknown error'));
+    }
+  };
+
+  const moveOrder = async (img, dir) => {
+    const idx = images.findIndex(x => x.id === img.id);
+    const swapIdx = idx + dir;
+    if (swapIdx < 0 || swapIdx >= images.length) return;
+    const swap = images[swapIdx];
+    await Promise.all([
+      api(`/promo_images?id=eq.${img.id}`,  { method: 'PATCH', body: JSON.stringify({ sort_order: swap.sort_order }) }),
+      api(`/promo_images?id=eq.${swap.id}`, { method: 'PATCH', body: JSON.stringify({ sort_order: img.sort_order }) }),
+    ]);
+    fetchImages();
+  };
+
+  if (loading) return (
+    <div className="adm-page-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 300 }}>
+      <RefreshCw size={28} className="spinning" color="#ff6b35" />
+    </div>
+  );
+
+  return (
+    <div className="adm-page-container">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
+        <div>
+          <h1 className="adm-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Layers color="#ff6b35" /> Promo Images</h1>
+          <p className="adm-sub">Images shown below the hero banner on the homepage</p>
+        </div>
+        <label style={{ cursor: uploading ? 'not-allowed' : 'pointer' }}>
+          <input type="file" accept="image/*" multiple onChange={handleUpload} style={{ display: 'none' }} disabled={uploading} />
+          <span className="adm-btn adm-btn-primary" style={{ display: 'flex', alignItems: 'center', gap: 6, pointerEvents: uploading ? 'none' : 'auto', opacity: uploading ? 0.7 : 1 }}>
+            {uploading ? <RefreshCw size={15} className="spinning" /> : <Upload size={15} />}
+            {uploading ? 'Uploading…' : 'Upload Images'}
+          </span>
+        </label>
+      </div>
+
+      {images.length === 0 ? (
+        <div className="adm-card" style={{ textAlign: 'center', padding: '60px 20px', color: '#94a3b8' }}>
+          <Image size={48} style={{ margin: '0 auto 12px', opacity: 0.3 }} />
+          <p>No promo images yet. Upload some to show below the hero banner.</p>
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
+          {images.map((img, idx) => (
+            <div key={img.id} className="adm-card" style={{ padding: 0, overflow: 'hidden' }}>
+              <img
+                src={img.image_url}
+                alt={`Promo ${idx + 1}`}
+                style={{ width: '100%', display: 'block' }}
+              />
+              <div style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>Image {idx + 1}</span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button className="adm-btn adm-btn-sm adm-btn-secondary" onClick={() => moveOrder(img, -1)} disabled={idx === 0} title="Move left">‹</button>
+                  <button className="adm-btn adm-btn-sm adm-btn-secondary" onClick={() => moveOrder(img, 1)} disabled={idx === images.length - 1} title="Move right">›</button>
+                  <button className="adm-btn adm-btn-sm" style={{ background: '#fee2e2', color: '#dc2626', border: 'none' }} onClick={() => handleDelete(img)}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════════
    IMPORTANT MESSAGE (MARQUEE ANNOUNCEMENT)
 ══════════════════════════════════════════════════ */
 export function AdminAnnouncement() {
@@ -2746,10 +2888,13 @@ export default AdminLayout;
 
 export function AdminOrders() {
   const [orders, setOrders]           = useState([]);
+  const [redemptions, setRedemptions] = useState([]);
   const [loading, setLoading]         = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterYear, setFilterYear]   = useState(new Date().getFullYear());
   const [filterMonth, setFilterMonth] = useState('all');
+  const [deleteModal, setDeleteModal] = useState(null); // order object to delete
+  const [deleting, setDeleting]       = useState(false);
 
   const fetchOrders = useCallback(async () => {
     setLoading(true);
@@ -2758,6 +2903,25 @@ export function AdminOrders() {
       setOrders(res || []);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
+    // Load redemptions separately — failure here won't block orders
+    try {
+      const reds = await api('/scheme_redemptions?select=order_reference,redemption_amount,status,coupon_id,customer_id');
+      // Also fetch coupon codes and customer info separately
+      const couponIds = [...new Set((reds || []).map(r => r.coupon_id).filter(Boolean))];
+      const customerIds = [...new Set((reds || []).map(r => r.customer_id).filter(Boolean))];
+      const [coupons, customers] = await Promise.all([
+        couponIds.length ? api(`/scheme_coupons?id=in.(${couponIds.join(',')})&select=id,coupon_code`) : Promise.resolve([]),
+        customerIds.length ? api(`/scheme_customers?id=in.(${customerIds.join(',')})&select=id,name,customer_id`) : Promise.resolve([]),
+      ]);
+      const couponMap   = Object.fromEntries((coupons   || []).map(c => [c.id, c]));
+      const customerMap = Object.fromEntries((customers || []).map(c => [c.id, c]));
+      setRedemptions((reds || []).map(r => ({
+        ...r,
+        coupon_code:   couponMap[r.coupon_id]?.coupon_code,
+        customer_name: customerMap[r.customer_id]?.name,
+        customer_svf:  customerMap[r.customer_id]?.customer_id,
+      })));
+    } catch (e) { console.error('redemptions fetch failed', e); }
   }, []);
 
   useEffect(() => { fetchOrders(); }, [fetchOrders]);
@@ -2769,12 +2933,17 @@ export function AdminOrders() {
     } catch (err) { console.error(err); }
   };
 
-  const handleDeleteOrder = async (orderId) => {
-    if (!window.confirm('Delete this order?')) return;
+  const handleDeleteOrder = async () => {
+    if (!deleteModal) return;
+    setDeleting(true);
     try {
-      await api(`/orders?id=eq.${orderId}`, { method: 'DELETE' });
-      setOrders(orders.filter(o => o.id !== orderId));
-    } catch (err) { console.error(err); }
+      await api(`/scheme_redemptions?order_reference=eq.${deleteModal.id}`, { method: 'DELETE' }).catch(() => {});
+      await api(`/orders?id=eq.${deleteModal.id}`, { method: 'DELETE' });
+      setOrders(orders.filter(o => o.id !== deleteModal.id));
+      setDeleteModal(null);
+      toast.success('Order deleted');
+    } catch (err) { console.error(err); toast.error('Failed to delete order'); }
+    finally { setDeleting(false); }
   };
 
   const getStatusColorStyle = (status) => {
@@ -2867,6 +3036,8 @@ export function AdminOrders() {
                 padding: '2px 8px', borderRadius: '4px', fontSize: '0.72rem', fontWeight: 700, display: 'inline-block',
               };
 
+              const schemeRed = redemptions.find(r => r.order_reference === String(order.id));
+
               return (
                 <div key={order.id} className="order-card">
                   {/* Top row: serial + date + status */}
@@ -2897,11 +3068,59 @@ export function AdminOrders() {
                     </div>
                   </div>
 
+                  {/* Scheme Redemption Tag */}
+                  {schemeRed && (() => {
+                    const credit = parseFloat(schemeRed.redemption_amount || 0);
+                    const toPay  = Math.max(0, totalVal - credit);
+                    const isConfirmed = schemeRed.status === 'confirmed';
+                    return (
+                      <div style={{ marginBottom: 12, borderRadius: 10, overflow: 'hidden', border: `1.5px solid ${isConfirmed ? '#86efac' : '#fcd34d'}` }}>
+                        {/* Header row */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: isConfirmed ? '#16a34a' : '#d97706', padding: '5px 12px' }}>
+                          <Gift size={13} color="#fff" />
+                          <span style={{ fontWeight: 800, fontSize: '0.75rem', color: '#fff', letterSpacing: 0.3 }}>சீட்டு திட்டம் — Savings Scheme</span>
+                          <span style={{ marginLeft: 'auto', fontSize: '0.68rem', fontWeight: 700, background: 'rgba(255,255,255,0.25)', color: '#fff', padding: '1px 8px', borderRadius: 20, textTransform: 'uppercase' }}>
+                            {schemeRed.status}
+                          </span>
+                        </div>
+                        {/* Detail row */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 0, background: isConfirmed ? '#f0fdf4' : '#fefce8', flexWrap: 'wrap' }}>
+                          <div style={{ padding: '7px 12px', flex: 1, minWidth: 160 }}>
+                            <div style={{ fontWeight: 700, fontSize: '0.78rem', color: '#0f172a' }}>{schemeRed.customer_name}</div>
+                            <div style={{ fontFamily: 'monospace', fontSize: '0.72rem', color: '#64748b', letterSpacing: 1 }}>{schemeRed.coupon_code} · {schemeRed.customer_svf}</div>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 0, borderLeft: `1px solid ${isConfirmed ? '#bbf7d0' : '#fde68a'}` }}>
+                            <div style={{ padding: '7px 12px', textAlign: 'center', borderRight: `1px solid ${isConfirmed ? '#bbf7d0' : '#fde68a'}` }}>
+                              <div style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 600, marginBottom: 1 }}>ORDER</div>
+                              <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#94a3b8', textDecoration: 'line-through' }}>₹{totalVal.toLocaleString('en-IN')}</div>
+                            </div>
+                            <div style={{ padding: '7px 12px', textAlign: 'center', borderRight: `1px solid ${isConfirmed ? '#bbf7d0' : '#fde68a'}` }}>
+                              <div style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 600, marginBottom: 1 }}>CREDIT</div>
+                              <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#dc2626' }}>−₹{credit.toLocaleString('en-IN')}</div>
+                            </div>
+                            <div style={{ padding: '7px 14px', textAlign: 'center', background: isConfirmed ? '#16a34a' : '#d97706' }}>
+                              <div style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.8)', fontWeight: 600, marginBottom: 1 }}>TO PAY</div>
+                              <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#fff' }}>₹{toPay.toLocaleString('en-IN')}</div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* Total + actions */}
                   <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                     <div>
-                      <div style={{ fontWeight: 800, color: '#ff6b35', fontSize: '1rem' }}>₹{totalVal.toLocaleString('en-IN')}</div>
-                      <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>{itemCount} item{itemCount !== 1 ? 's' : ''}</div>
+                      {schemeRed
+                        ? <>
+                            <div style={{ fontWeight: 900, color: '#15803d', fontSize: '1rem' }}>₹{Math.max(0, totalVal - parseFloat(schemeRed.redemption_amount || 0)).toLocaleString('en-IN')} <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#94a3b8' }}>to pay</span></div>
+                            <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>{itemCount} item{itemCount !== 1 ? 's' : ''}</div>
+                          </>
+                        : <>
+                            <div style={{ fontWeight: 800, color: '#ff6b35', fontSize: '1rem' }}>₹{totalVal.toLocaleString('en-IN')}</div>
+                            <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>{itemCount} item{itemCount !== 1 ? 's' : ''}</div>
+                          </>
+                      }
                     </div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                       {order.phone && (
@@ -2929,7 +3148,7 @@ export function AdminOrders() {
                         onChange={val => handleUpdateStatus(order.id, val)}
                         style={{ width: '160px' }}
                       />
-                      <button onClick={() => handleDeleteOrder(order.id)} className="adm-btn adm-btn-sm" style={{ backgroundColor: '#fef2f2', borderColor: '#fca5a5', color: '#dc2626', padding: '6px 8px' }} title="Delete">
+                      <button onClick={() => setDeleteModal(order)} className="adm-btn adm-btn-sm" style={{ backgroundColor: '#fef2f2', borderColor: '#fca5a5', color: '#dc2626', padding: '6px 8px' }} title="Delete">
                         <Trash2 size={13} />
                       </button>
                     </div>
@@ -2940,6 +3159,66 @@ export function AdminOrders() {
           )}
         </div>
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {deleteModal && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.5)', zIndex:9999, display:'flex', alignItems:'center', justifyContent:'center', padding:16 }} onClick={() => !deleting && setDeleteModal(null)}>
+          <div style={{ background:'#fff', borderRadius:16, maxWidth:420, width:'100%', boxShadow:'0 20px 60px rgba(0,0,0,0.25)', overflow:'hidden' }} onClick={e => e.stopPropagation()}>
+            {/* Header */}
+            <div style={{ background:'linear-gradient(135deg,#fef2f2,#fee2e2)', padding:'20px 24px 16px', borderBottom:'1px solid #fecaca' }}>
+              <div style={{ width:48, height:48, borderRadius:'50%', background:'#fca5a5', display:'flex', alignItems:'center', justifyContent:'center', marginBottom:12 }}>
+                <Trash2 size={22} color="#dc2626" />
+              </div>
+              <div style={{ fontWeight:900, fontSize:'1.05rem', color:'#0f172a' }}>Delete Order?</div>
+              <div style={{ fontSize:'0.8rem', color:'#64748b', marginTop:4 }}>This action cannot be undone.</div>
+            </div>
+            {/* Order summary */}
+            <div style={{ padding:'16px 24px', borderBottom:'1px solid #f1f5f9' }}>
+              <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
+                <div style={{ display:'flex', justifyContent:'space-between', fontSize:'0.82rem' }}>
+                  <span style={{ color:'#64748b' }}>Order ID</span>
+                  <span style={{ fontWeight:700, fontFamily:'monospace', color:'#0f172a' }}>#{deleteModal.id?.slice(0,8)}</span>
+                </div>
+                <div style={{ display:'flex', justifyContent:'space-between', fontSize:'0.82rem' }}>
+                  <span style={{ color:'#64748b' }}>Customer</span>
+                  <span style={{ fontWeight:700, color:'#0f172a' }}>{deleteModal.customer_name}</span>
+                </div>
+                <div style={{ display:'flex', justifyContent:'space-between', fontSize:'0.82rem' }}>
+                  <span style={{ color:'#64748b' }}>Total</span>
+                  <span style={{ fontWeight:800, color:'#ff6b35' }}>₹{parseFloat(deleteModal.total || 0).toLocaleString('en-IN')}</span>
+                </div>
+                <div style={{ display:'flex', justifyContent:'space-between', fontSize:'0.82rem' }}>
+                  <span style={{ color:'#64748b' }}>Date</span>
+                  <span style={{ color:'#64748b' }}>{new Date(deleteModal.created_at).toLocaleDateString('en-IN')}</span>
+                </div>
+              </div>
+              {redemptions.find(r => r.order_reference === String(deleteModal.id)) && (
+                <div style={{ marginTop:10, background:'#fefce8', border:'1px solid #fde68a', borderRadius:8, padding:'8px 12px', fontSize:'0.75rem', color:'#92400e', fontWeight:600 }}>
+                  ⚠️ This order has a Savings Scheme redemption linked. It will also be deleted.
+                </div>
+              )}
+            </div>
+            {/* Actions */}
+            <div style={{ padding:'16px 24px', display:'flex', gap:10, justifyContent:'flex-end' }}>
+              <button
+                onClick={() => setDeleteModal(null)}
+                disabled={deleting}
+                style={{ background:'#f8fafc', border:'1px solid #e2e8f0', color:'#64748b', borderRadius:8, padding:'9px 20px', fontWeight:700, fontSize:'0.85rem', cursor:'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteOrder}
+                disabled={deleting}
+                style={{ background:'#dc2626', border:'none', color:'#fff', borderRadius:8, padding:'9px 20px', fontWeight:700, fontSize:'0.85rem', cursor:deleting?'not-allowed':'pointer', display:'flex', alignItems:'center', gap:6, opacity:deleting?0.7:1 }}
+              >
+                {deleting ? <RefreshCw size={14} className="spinning" /> : <Trash2 size={14} />}
+                {deleting ? 'Deleting...' : 'Yes, Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -3121,6 +3400,1461 @@ export function AdminDashboard() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════════════
+   SAVINGS SCHEME — DASHBOARD  →  /admin/savings/dashboard
+══════════════════════════════════════════════════════ */
+export function AdminSavingsDashboard() {
+  const [stats, setStats] = useState({ customers: 0, activeSchemes: 0, totalCollected: 0, pendingRedemptions: 0 });
+  const [recentPayments, setRecentPayments] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    Promise.all([
+      api('/scheme_customers?select=id&is_active=eq.true'),
+      api('/savings_schemes?select=id&status=eq.active'),
+      api('/scheme_payments?select=amount&status=eq.confirmed'),
+      api('/scheme_redemptions?select=id&status=eq.pending'),
+      api('/scheme_payments?select=amount,payment_month,payment_year,payment_method,created_at,scheme_customers(name,customer_id)&order=created_at.desc&limit=10'),
+    ]).then(([cust, schemes, payments, pending, recent]) => {
+      setStats({
+        customers:          (cust || []).length,
+        activeSchemes:      (schemes || []).length,
+        totalCollected:     (payments || []).reduce((s, p) => s + parseFloat(p.amount || 0), 0),
+        pendingRedemptions: (pending || []).length,
+      });
+      setRecentPayments(recent || []);
+    }).catch(console.error).finally(() => setLoading(false));
+  }, []);
+
+  if (loading) return (
+    <div className="adm-page-container" style={{ display:'flex', alignItems:'center', justifyContent:'center', minHeight:300 }}>
+      <RefreshCw size={28} className="spinning" color="#ff6b35" />
+    </div>
+  );
+
+  const kpis = [
+    { label: 'Active Customers',      value: stats.customers,          icon: <Users size={20}/>,        accent:'#7c3aed', bg:'#faf5ff', border:'#c4b5fd' },
+    { label: 'Active Schemes',        value: stats.activeSchemes,      icon: <Star size={20}/>,         accent:'#ff6b35', bg:'#fff5ef', border:'#fed7aa' },
+    { label: 'Total Collected',       value: `₹${stats.totalCollected.toLocaleString('en-IN')}`, icon: <TrendingUp size={20}/>, accent:'#16a34a', bg:'#f0fdf4', border:'#86efac' },
+    { label: 'Pending Redemptions',   value: stats.pendingRedemptions, icon: <Clock size={20}/>,        accent:'#d97706', bg:'#fffbeb', border:'#fde68a' },
+  ];
+
+  return (
+    <div className="adm-page-container">
+      <div style={{ marginBottom:24 }}>
+        <h1 style={{ fontSize:'1.4rem', fontWeight:900, color:'#0f172a', display:'flex', alignItems:'center', gap:8, margin:0 }}>
+          <Star size={22} color="#ff6b35" /> Savings Scheme Dashboard
+        </h1>
+        <p style={{ fontSize:'0.82rem', color:'#94a3b8', marginTop:4, margin:0 }}>சீட்டு திட்டம் — Monthly savings overview</p>
+      </div>
+
+      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))', gap:12, marginBottom:20 }}>
+        {kpis.map(c => (
+          <div key={c.label} style={{ background:c.bg, border:`1.5px solid ${c.border}`, borderRadius:12, padding:'14px 16px' }}>
+            <div style={{ display:'flex', alignItems:'center', gap:7, marginBottom:10, color:c.accent }}>{c.icon}
+              <span style={{ fontSize:'0.7rem', fontWeight:700, color:'#64748b', letterSpacing:'0.3px' }}>{c.label}</span>
+            </div>
+            <div style={{ fontSize:'1.25rem', fontWeight:900, color:c.accent, lineHeight:1 }}>{c.value}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="adm-card" style={{ padding:'18px 20px' }}>
+        <div style={{ fontSize:'0.72rem', fontWeight:800, color:'#94a3b8', textTransform:'uppercase', letterSpacing:'0.8px', marginBottom:14 }}>
+          Recent Payments
+        </div>
+        {recentPayments.length === 0 ? (
+          <div style={{ textAlign:'center', padding:'24px 0', color:'#94a3b8', fontSize:'0.85rem' }}>No payments recorded yet</div>
+        ) : (
+          <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'0.82rem' }}>
+            <thead>
+              <tr style={{ borderBottom:'2px solid #f1f5f9' }}>
+                {['Customer','Month','Amount','Method','Date'].map(h => (
+                  <th key={h} style={{ textAlign:'left', padding:'6px 10px', fontWeight:700, color:'#64748b', fontSize:'0.72rem', textTransform:'uppercase' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {recentPayments.map((p, i) => (
+                <tr key={i} style={{ borderBottom:'1px solid #f8fafc' }}>
+                  <td style={{ padding:'8px 10px', fontWeight:600, color:'#0f172a' }}>{p.scheme_customers?.name || '—'}</td>
+                  <td style={{ padding:'8px 10px', color:'#475569' }}>{SCHEME_MONTHS[p.payment_month-1]} {p.payment_year}</td>
+                  <td style={{ padding:'8px 10px', fontWeight:700, color:'#ff6b35' }}>₹{parseFloat(p.amount).toLocaleString('en-IN')}</td>
+                  <td style={{ padding:'8px 10px' }}><span className={`scheme-badge-active`} style={{ padding:'2px 8px', borderRadius:6, fontSize:'0.7rem', fontWeight:700 }}>{p.payment_method}</span></td>
+                  <td style={{ padding:'8px 10px', color:'#94a3b8', fontSize:'0.75rem' }}>{new Date(p.created_at).toLocaleDateString('en-IN')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════════════
+   SAVINGS SCHEME — ALL CUSTOMERS  →  /admin/savings/customers
+══════════════════════════════════════════════════════ */
+export function AdminSchemeCustomers() {
+  const navigate = useNavigate();
+  const [customers, setCustomers] = useState([]);
+  const [schemes, setSchemes]     = useState([]);
+  const [loading, setLoading]     = useState(true);
+  const [search, setSearch]       = useState('');
+
+  useEffect(() => {
+    Promise.all([
+      api('/scheme_customers?order=created_at.desc'),
+      api('/savings_schemes?select=id,customer_id,scheme_year,monthly_amount,bonus_amount,duration_months,status'),
+    ]).then(([c, s]) => {
+      setCustomers(c || []);
+      setSchemes(s || []);
+    }).catch(console.error).finally(() => setLoading(false));
+  }, []);
+
+  const toggleActive = async (c) => {
+    await api(`/scheme_customers?id=eq.${c.id}`, { method:'PATCH', body: JSON.stringify({ is_active: !c.is_active }) });
+    setCustomers(prev => prev.map(x => x.id === c.id ? { ...x, is_active: !x.is_active } : x));
+  };
+
+  const filtered = customers.filter(c => {
+    const q = search.toLowerCase();
+    return !q || c.name.toLowerCase().includes(q) || c.phone.includes(q) || c.customer_id.toLowerCase().includes(q);
+  });
+
+  if (loading) return (
+    <div className="adm-page-container" style={{ display:'flex', alignItems:'center', justifyContent:'center', minHeight:300 }}>
+      <RefreshCw size={28} className="spinning" color="#ff6b35" />
+    </div>
+  );
+
+  return (
+    <div className="adm-page-container">
+      <div className="adm-page-header" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap', gap:12, marginBottom:20 }}>
+        <div>
+          <h1 className="adm-title" style={{ display:'flex', alignItems:'center', gap:8 }}><Users color="#ff6b35" /> Scheme Customers</h1>
+          <p className="adm-sub">{customers.length} enrolled customers</p>
+        </div>
+        <button className="adm-btn adm-btn-primary" onClick={() => navigate('/admin/savings/customers/new')}>
+          <Plus size={16} /> Create Customer
+        </button>
+      </div>
+
+      <div style={{ marginBottom:16 }}>
+        <input className="adm-form-input" placeholder="Search by name, phone, ID…" value={search} onChange={e => setSearch(e.target.value)} style={{ maxWidth:360 }} />
+      </div>
+
+      <div className="adm-card" style={{ overflowX:'auto' }}>
+        {filtered.length === 0 ? (
+          <div style={{ textAlign:'center', padding:'40px 0', color:'#94a3b8' }}>No customers found</div>
+        ) : (
+          <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'0.83rem' }}>
+            <thead>
+              <tr style={{ borderBottom:'2px solid #f1f5f9' }}>
+                {['ID','Name','Phone','Email','Schemes','Status','Actions'].map(h => (
+                  <th key={h} style={{ textAlign:'left', padding:'8px 12px', fontWeight:700, color:'#64748b', fontSize:'0.72rem', textTransform:'uppercase', whiteSpace:'nowrap' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map(c => {
+                const mySchemes = schemes.filter(s => s.customer_id === c.id);
+                const activeScheme = mySchemes.find(s => s.status === 'active');
+                return (
+                  <tr key={c.id} style={{ borderBottom:'1px solid #f8fafc' }}>
+                    <td style={{ padding:'10px 12px' }}><span className="scheme-coupon-code" style={{ fontSize:'11px' }}>{c.customer_id}</span></td>
+                    <td style={{ padding:'10px 12px', fontWeight:700, color:'#0f172a' }}>{c.name}</td>
+                    <td style={{ padding:'10px 12px', color:'#475569' }}>{c.phone}</td>
+                    <td style={{ padding:'10px 12px', color:'#94a3b8', fontSize:'0.78rem' }}>{c.email || '—'}</td>
+                    <td style={{ padding:'10px 12px' }}>
+                      {mySchemes.length > 0 ? (
+                        <span style={{ fontSize:'0.75rem', color:'#ff6b35', fontWeight:700 }}>
+                          {mySchemes.length} scheme{mySchemes.length > 1 ? 's' : ''}
+                          {activeScheme && <span style={{ color:'#16a34a', marginLeft:4 }}>({activeScheme.scheme_year} active)</span>}
+                        </span>
+                      ) : <span style={{ color:'#94a3b8', fontSize:'0.75rem' }}>None</span>}
+                    </td>
+                    <td style={{ padding:'10px 12px' }}>
+                      <span className={c.is_active ? 'scheme-badge-active' : 'scheme-badge-cancelled'} style={{ padding:'3px 10px', borderRadius:20, fontSize:'0.72rem', fontWeight:700 }}>
+                        {c.is_active ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                    <td style={{ padding:'10px 12px' }}>
+                      <div style={{ display:'flex', gap:6 }}>
+                        <button className="adm-btn adm-btn-sm adm-btn-primary" onClick={() => navigate(`/admin/savings/customers/${c.id}`)}>
+                          <Eye size={12} /> View
+                        </button>
+                        <button className="adm-btn adm-btn-sm adm-btn-secondary" onClick={() => navigate(`/admin/savings/customers/new?edit=${c.id}`)}>
+                          <Edit2 size={12} />
+                        </button>
+                        <button className="adm-btn adm-btn-sm adm-btn-secondary" style={{ color: c.is_active ? '#dc2626' : '#16a34a' }} onClick={() => toggleActive(c)}>
+                          {c.is_active ? <ToggleRight size={14}/> : <ToggleLeft size={14}/>}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════════════
+   SAVINGS SCHEME — CREATE / EDIT CUSTOMER  →  /admin/savings/customers/new
+══════════════════════════════════════════════════════ */
+export function AdminCreateCustomer() {
+  const navigate = useNavigate();
+  const [searchParams] = useState(() => new URLSearchParams(window.location.search));
+  const editId = searchParams.get('edit');
+  const isEdit = !!editId;
+
+  const [form, setForm]       = useState({ name:'', email:'', phone:'', address:'' });
+  const [schemeForm, setSchemeForm] = useState({ scheme_year: new Date().getFullYear() + 1, monthly_amount:'1000', duration_months:'9', bonus_amount:'1000' });
+  const [saving, setSaving]   = useState(false);
+  const [err, setErr]         = useState('');
+  const [loading, setLoading] = useState(isEdit);
+
+  useEffect(() => {
+    if (!isEdit) return;
+    api(`/scheme_customers?id=eq.${editId}`)
+      .then(r => { if (r?.[0]) setForm({ name:r[0].name, email:r[0].email||'', phone:r[0].phone, address:r[0].address||'' }); })
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  }, [editId, isEdit]);
+
+  const totalValue = parseFloat(schemeForm.monthly_amount||0) * parseInt(schemeForm.duration_months||0) + parseFloat(schemeForm.bonus_amount||0);
+  const contribution = parseFloat(schemeForm.monthly_amount||0) * parseInt(schemeForm.duration_months||0);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!form.name.trim() || !form.phone.trim()) { setErr('Name and phone are required.'); return; }
+    if (!/^\d{10}$/.test(form.phone.trim())) { setErr('Enter a valid 10-digit phone number.'); return; }
+    setSaving(true); setErr('');
+
+    try {
+      if (isEdit) {
+        await api(`/scheme_customers?id=eq.${editId}`, { method:'PATCH', body: JSON.stringify({ name:form.name.trim(), email:form.email.trim()||null, phone:form.phone.trim(), address:form.address.trim()||null }) });
+        toast.success('Customer updated!');
+        navigate('/admin/savings/customers');
+        return;
+      }
+
+      // Step 1: Create customer (trigger auto-fills customer_id)
+      const newCust = await api('/scheme_customers', {
+        method: 'POST',
+        body: JSON.stringify({ name:form.name.trim(), email:form.email.trim()||null, phone:form.phone.trim(), address:form.address.trim()||null, customer_id:'' }),
+      });
+      const cust = Array.isArray(newCust) ? newCust[0] : newCust;
+
+      // Step 2: Create savings scheme
+      const newScheme = await api('/savings_schemes', {
+        method: 'POST',
+        body: JSON.stringify({ customer_id:cust.id, scheme_year:parseInt(schemeForm.scheme_year), monthly_amount:parseFloat(schemeForm.monthly_amount), duration_months:parseInt(schemeForm.duration_months), bonus_amount:parseFloat(schemeForm.bonus_amount) }),
+      });
+      const scheme = Array.isArray(newScheme) ? newScheme[0] : newScheme;
+
+      // Step 3: Generate unique coupon code (retry up to 3x on collision)
+      let couponCreated = false;
+      for (let attempt = 0; attempt < 3 && !couponCreated; attempt++) {
+        const code = generateCouponCode(schemeForm.scheme_year);
+        try {
+          await api('/scheme_coupons', {
+            method: 'POST',
+            body: JSON.stringify({ scheme_id:scheme.id, customer_id:cust.id, coupon_code:code }),
+          });
+          couponCreated = true;
+          toast.success(`Customer created! Coupon: ${code}`);
+        } catch {}
+      }
+      if (!couponCreated) throw new Error('Could not generate unique coupon code. Please try again.');
+      navigate('/admin/savings/customers');
+    } catch (e) {
+      setErr(e.message || 'Failed to save.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return (
+    <div className="adm-page-container" style={{ display:'flex', alignItems:'center', justifyContent:'center', minHeight:300 }}>
+      <RefreshCw size={28} className="spinning" color="#ff6b35" />
+    </div>
+  );
+
+  return (
+    <div className="adm-page-container">
+      <div style={{ marginBottom:24 }}>
+        <h1 className="adm-title" style={{ display:'flex', alignItems:'center', gap:8 }}>
+          <Users color="#ff6b35" /> {isEdit ? 'Edit Customer' : 'Create New Customer'}
+        </h1>
+        <p className="adm-sub">{isEdit ? 'Update customer details' : 'Register a new savings scheme customer'}</p>
+      </div>
+
+      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap:20, maxWidth:900 }}>
+        {/* Customer details */}
+        <div className="adm-card" style={{ padding:'20px 24px' }}>
+          <div style={{ fontSize:'0.75rem', fontWeight:800, color:'#94a3b8', textTransform:'uppercase', letterSpacing:'0.8px', marginBottom:16 }}>Customer Details</div>
+          <form onSubmit={handleSave} className="flex flex-col gap-3">
+            <div>
+              <label className="adm-form-label">Full Name *</label>
+              <input className="adm-form-input" value={form.name} onChange={e => setForm(f=>({...f,name:e.target.value}))} placeholder="e.g. Ravi Kumar" />
+            </div>
+            <div>
+              <label className="adm-form-label">Phone *</label>
+              <input className="adm-form-input" value={form.phone} onChange={e => setForm(f=>({...f,phone:e.target.value}))} placeholder="10-digit mobile number" maxLength={10} />
+            </div>
+            <div>
+              <label className="adm-form-label">Email</label>
+              <input className="adm-form-input" value={form.email} onChange={e => setForm(f=>({...f,email:e.target.value}))} placeholder="optional" />
+            </div>
+            <div>
+              <label className="adm-form-label">Address</label>
+              <textarea className="adm-form-input" value={form.address} onChange={e => setForm(f=>({...f,address:e.target.value}))} rows={2} placeholder="optional" />
+            </div>
+            {err && <div style={{ color:'#dc2626', fontSize:'0.8rem', background:'#fef2f2', border:'1px solid #fecaca', borderRadius:8, padding:'8px 12px' }}>{err}</div>}
+            <div style={{ display:'flex', gap:10, marginTop:4 }}>
+              <button type="submit" className="adm-btn adm-btn-primary" disabled={saving}>
+                {saving ? <RefreshCw size={14} className="spinning"/> : <Save size={14}/>}
+                {saving ? 'Saving…' : isEdit ? 'Update Customer' : 'Create & Generate Coupon'}
+              </button>
+              <button type="button" className="adm-btn adm-btn-secondary" onClick={() => navigate('/admin/savings/customers')}>Cancel</button>
+            </div>
+          </form>
+        </div>
+
+        {/* Scheme setup (only on create) */}
+        {!isEdit && (
+          <div className="adm-card" style={{ padding:'20px 24px' }}>
+            <div style={{ fontSize:'0.75rem', fontWeight:800, color:'#94a3b8', textTransform:'uppercase', letterSpacing:'0.8px', marginBottom:16 }}>Scheme Setup</div>
+            <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
+              <div>
+                <label className="adm-form-label">Scheme Year</label>
+                <input type="number" className="adm-form-input" value={schemeForm.scheme_year} onChange={e => setSchemeForm(f=>({...f,scheme_year:e.target.value}))} min={2024} max={2050} />
+              </div>
+              <div>
+                <label className="adm-form-label">Monthly Installment (₹)</label>
+                <input type="number" className="adm-form-input" value={schemeForm.monthly_amount} onChange={e => setSchemeForm(f=>({...f,monthly_amount:e.target.value}))} min={100} />
+              </div>
+              <div>
+                <label className="adm-form-label">Payment Duration (months)</label>
+                <input type="number" className="adm-form-input" value={schemeForm.duration_months} onChange={e => setSchemeForm(f=>({...f,duration_months:e.target.value}))} min={1} max={12} />
+              </div>
+              <div>
+                <label className="adm-form-label">Bonus Amount (₹)</label>
+                <input type="number" className="adm-form-input" value={schemeForm.bonus_amount} onChange={e => setSchemeForm(f=>({...f,bonus_amount:e.target.value}))} min={0} />
+              </div>
+              {/* Preview card */}
+              <div style={{ background:'linear-gradient(135deg,#fff7ed,#fff)', border:'1.5px solid #fed7aa', borderRadius:12, padding:'14px 18px', marginTop:4 }}>
+                <div style={{ fontSize:'0.7rem', fontWeight:800, color:'#9a3412', textTransform:'uppercase', letterSpacing:'0.8px', marginBottom:10 }}>Scheme Preview</div>
+                <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
+                  {[
+                    { label:'Monthly', val:`₹${parseFloat(schemeForm.monthly_amount||0).toLocaleString('en-IN')}` },
+                    { label:'Duration', val:`${schemeForm.duration_months} months` },
+                    { label:'Contribution', val:`₹${contribution.toLocaleString('en-IN')}` },
+                    { label:'Bonus', val:`₹${parseFloat(schemeForm.bonus_amount||0).toLocaleString('en-IN')}` },
+                  ].map(r => (
+                    <div key={r.label}>
+                      <div style={{ fontSize:'0.68rem', color:'#9a3412', fontWeight:600 }}>{r.label}</div>
+                      <div style={{ fontSize:'0.9rem', fontWeight:800, color:'#0f172a' }}>{r.val}</div>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ marginTop:12, paddingTop:10, borderTop:'1px solid #fed7aa', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+                  <span style={{ fontSize:'0.75rem', fontWeight:700, color:'#9a3412' }}>Total Scheme Value</span>
+                  <span style={{ fontSize:'1.3rem', fontWeight:900, color:'#ff6b35' }}>₹{totalValue.toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════════════
+   CUSTOM DATE PICKER  (shared by payment modals)
+══════════════════════════════════════════════════════ */
+function DatePicker({ value, onChange, label }) {
+  // value: 'YYYY-MM-DD' string or ''
+  const today = new Date();
+  const parsed   = value ? new Date(value + 'T00:00:00') : today;
+  const [viewY, setViewY] = useState(parsed.getFullYear());
+  const [viewM, setViewM] = useState(parsed.getMonth()); // 0-based
+  const [mode,  setMode]  = useState('day'); // 'day' | 'month' | 'year'
+  const [open,  setOpen]  = useState(false);
+  const ref = useRef(null);
+
+  // Close on outside click
+  useEffect(() => {
+    const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  const selectedDate = value ? new Date(value + 'T00:00:00') : null;
+
+  const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();
+  const firstDay    = (y, m) => new Date(y, m, 1).getDay(); // 0=Sun
+
+  const selectDay = (d) => {
+    const mm = String(viewM + 1).padStart(2, '0');
+    const dd = String(d).padStart(2, '0');
+    onChange(`${viewY}-${mm}-${dd}`);
+    setOpen(false);
+  };
+
+  const prevMonth = () => { if (viewM === 0) { setViewM(11); setViewY(y => y - 1); } else setViewM(m => m - 1); };
+  const nextMonth = () => { if (viewM === 11) { setViewM(0);  setViewY(y => y + 1); } else setViewM(m => m + 1); };
+
+  const displayValue = selectedDate
+    ? selectedDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+    : 'Select date';
+
+  const shortMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const days = ['Su','Mo','Tu','We','Th','Fr','Sa'];
+
+  const yearStart = Math.floor(viewY / 12) * 12;
+
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      {label && <label className="adm-form-label">{label}</label>}
+      <button
+        type="button"
+        onClick={() => { setMode('day'); setOpen(o => !o); }}
+        style={{
+          width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '9px 12px', background: '#fff', border: '1.5px solid #e2e8f0', borderRadius: 10,
+          fontSize: '0.85rem', color: selectedDate ? '#0f172a' : '#94a3b8', cursor: 'pointer',
+          fontWeight: selectedDate ? 600 : 400,
+        }}
+      >
+        <span>{displayValue}</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      </button>
+
+      {open && (
+        <div style={{
+          position: 'absolute', zIndex: 10000, top: 'calc(100% + 6px)', left: 0,
+          background: '#fff', borderRadius: 14, boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
+          border: '1px solid #e2e8f0', padding: 16, minWidth: 280, userSelect: 'none',
+        }}>
+          {/* Header */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+            {mode === 'day' && (
+              <button type="button" onClick={prevMonth} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '2px 6px', borderRadius: 6, fontSize: 16 }}>‹</button>
+            )}
+            {mode === 'year' && (
+              <button type="button" onClick={() => setViewY(y => y - 12)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '2px 6px', borderRadius: 6, fontSize: 16 }}>‹</button>
+            )}
+            {mode !== 'day' && mode !== 'year' && <span />}
+
+            <div style={{ display: 'flex', gap: 6 }}>
+              {mode === 'day' && (
+                <>
+                  <button type="button" onClick={() => setMode('month')} style={{ background: '#f1f5f9', border: 'none', cursor: 'pointer', borderRadius: 7, padding: '4px 10px', fontWeight: 700, fontSize: '0.82rem', color: '#0f172a' }}>
+                    {shortMonths[viewM]}
+                  </button>
+                  <button type="button" onClick={() => setMode('year')} style={{ background: '#f1f5f9', border: 'none', cursor: 'pointer', borderRadius: 7, padding: '4px 10px', fontWeight: 700, fontSize: '0.82rem', color: '#0f172a' }}>
+                    {viewY}
+                  </button>
+                </>
+              )}
+              {mode === 'month' && (
+                <button type="button" onClick={() => setMode('year')} style={{ background: '#f1f5f9', border: 'none', cursor: 'pointer', borderRadius: 7, padding: '4px 10px', fontWeight: 700, fontSize: '0.82rem', color: '#0f172a' }}>
+                  {viewY}
+                </button>
+              )}
+              {mode === 'year' && (
+                <span style={{ fontWeight: 700, fontSize: '0.82rem', color: '#0f172a', padding: '4px 10px' }}>{yearStart} – {yearStart + 11}</span>
+              )}
+            </div>
+
+            {mode === 'day' && (
+              <button type="button" onClick={nextMonth} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '2px 6px', borderRadius: 6, fontSize: 16 }}>›</button>
+            )}
+            {mode === 'year' && (
+              <button type="button" onClick={() => setViewY(y => y + 12)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '2px 6px', borderRadius: 6, fontSize: 16 }}>›</button>
+            )}
+            {mode === 'month' && <span />}
+          </div>
+
+          {/* Day grid */}
+          {mode === 'day' && (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 2, marginBottom: 4 }}>
+                {days.map(d => (
+                  <div key={d} style={{ textAlign: 'center', fontSize: '0.68rem', fontWeight: 700, color: '#94a3b8', padding: '2px 0' }}>{d}</div>
+                ))}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 2 }}>
+                {Array.from({ length: firstDay(viewY, viewM) }).map((_, i) => <div key={`e${i}`} />)}
+                {Array.from({ length: daysInMonth(viewY, viewM) }, (_, i) => i + 1).map(d => {
+                  const mm = String(viewM + 1).padStart(2, '0');
+                  const dd = String(d).padStart(2, '0');
+                  const dateStr = `${viewY}-${mm}-${dd}`;
+                  const isSelected = value === dateStr;
+                  const isToday = dateStr === today.toISOString().slice(0, 10);
+                  return (
+                    <button key={d} type="button" onClick={() => selectDay(d)} style={{
+                      textAlign: 'center', padding: '5px 2px', borderRadius: 7, border: 'none', cursor: 'pointer', fontSize: '0.8rem', fontWeight: isSelected ? 800 : 400,
+                      background: isSelected ? '#ff6b35' : isToday ? '#fff7ed' : 'transparent',
+                      color: isSelected ? '#fff' : isToday ? '#ff6b35' : '#0f172a',
+                    }}>{d}</button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {/* Month grid */}
+          {mode === 'month' && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6 }}>
+              {shortMonths.map((m, i) => (
+                <button key={i} type="button" onClick={() => { setViewM(i); setMode('day'); }} style={{
+                  padding: '8px 4px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 700,
+                  background: i === viewM ? '#ff6b35' : '#f8fafc',
+                  color: i === viewM ? '#fff' : '#0f172a',
+                }}>{m}</button>
+              ))}
+            </div>
+          )}
+
+          {/* Year grid */}
+          {mode === 'year' && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6 }}>
+              {Array.from({ length: 12 }, (_, i) => yearStart + i).map(y => (
+                <button key={y} type="button" onClick={() => { setViewY(y); setMode('month'); }} style={{
+                  padding: '8px 4px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700,
+                  background: y === viewY ? '#ff6b35' : '#f8fafc',
+                  color: y === viewY ? '#fff' : '#0f172a',
+                }}>{y}</button>
+              ))}
+            </div>
+          )}
+
+          {/* Clear */}
+          {value && (
+            <button type="button" onClick={() => { onChange(''); setOpen(false); }} style={{
+              marginTop: 10, width: '100%', background: 'none', border: 'none', cursor: 'pointer',
+              fontSize: '0.75rem', color: '#94a3b8', textAlign: 'center', padding: '4px 0',
+            }}>Clear date</button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════════════
+   SAVINGS SCHEME — MONTHLY COLLECTIONS  →  /admin/savings/collections
+══════════════════════════════════════════════════════ */
+export function AdminMonthlyCollections() {
+  const [payments, setPayments]   = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [schemes, setSchemes]     = useState([]);
+  const [loading, setLoading]     = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [saving, setSaving]       = useState(false);
+  const [err, setErr]             = useState('');
+  const [filterYear, setFilterYear] = useState(new Date().getFullYear());
+
+  const [pForm, setPForm] = useState({
+    customer_id:'', scheme_id:'', payment_month: new Date().getMonth()+1,
+    payment_year: new Date().getFullYear(), amount:'', payment_method:'Cash', transaction_ref:'',
+    payment_date: new Date().toISOString().slice(0,10),
+  });
+
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [p, c, s] = await Promise.all([
+        api('/scheme_payments?select=*,scheme_customers(name,customer_id)&order=created_at.desc'),
+        api('/scheme_customers?is_active=eq.true&order=name.asc'),
+        api('/savings_schemes?status=eq.active'),
+      ]);
+      setPayments(p || []);
+      setCustomers(c || []);
+      setSchemes(s || []);
+    } catch(e) { console.error(e); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  const selectedCustomerScheme = schemes.find(s => s.customer_id === pForm.customer_id);
+
+  const openModal = () => {
+    setPForm({ customer_id:'', scheme_id:'', payment_month: new Date().getMonth()+1, payment_year: new Date().getFullYear(), amount:'', payment_method:'Cash', transaction_ref:'', payment_date: new Date().toISOString().slice(0,10) });
+    setErr('');
+    setShowModal(true);
+  };
+
+  const handleRecord = async (e) => {
+    e.preventDefault();
+    if (!pForm.customer_id || !pForm.amount) { setErr('Select a customer and enter amount.'); return; }
+    const scheme = schemes.find(s => s.customer_id === pForm.customer_id);
+    if (!scheme) { setErr('No active scheme found for this customer.'); return; }
+    setSaving(true); setErr('');
+    try {
+      await api('/scheme_payments', {
+        method:'POST',
+        body: JSON.stringify({
+          scheme_id: scheme.id, customer_id: pForm.customer_id,
+          payment_month: parseInt(pForm.payment_month), payment_year: parseInt(pForm.payment_year),
+          amount: parseFloat(pForm.amount), payment_method: pForm.payment_method,
+          transaction_ref: pForm.transaction_ref || null, status:'confirmed',
+          payment_date: pForm.payment_date || new Date().toISOString().slice(0,10),
+        }),
+      });
+      // Check if scheme is now complete
+      const paid = await api(`/scheme_payments?scheme_id=eq.${scheme.id}&status=eq.confirmed`);
+      if ((paid||[]).length >= scheme.duration_months) {
+        await api(`/savings_schemes?id=eq.${scheme.id}`, { method:'PATCH', body: JSON.stringify({ status:'completed' }) });
+        toast.success('🎉 Scheme completed! All payments received.');
+      } else {
+        toast.success('Payment recorded!');
+      }
+      setShowModal(false);
+      fetchAll();
+    } catch(e) {
+      setErr(e.message?.includes('unique') ? 'Payment for this month already recorded.' : (e.message || 'Failed to save.'));
+    } finally { setSaving(false); }
+  };
+
+  const filteredPayments = payments.filter(p => p.payment_year === filterYear);
+  const years = [...new Set([new Date().getFullYear(), ...payments.map(p => p.payment_year)])].sort((a,b) => b-a);
+
+  if (loading) return (
+    <div className="adm-page-container" style={{ display:'flex', alignItems:'center', justifyContent:'center', minHeight:300 }}>
+      <RefreshCw size={28} className="spinning" color="#ff6b35" />
+    </div>
+  );
+
+  const methodColor = { Cash:'#065f46', UPI:'#1e40af', Bank:'#5b21b6' };
+  const methodBg    = { Cash:'#ecfdf5', UPI:'#eff6ff', Bank:'#f5f3ff' };
+
+  return (
+    <div className="adm-page-container">
+      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap', gap:12, marginBottom:20 }}>
+        <div>
+          <h1 className="adm-title" style={{ display:'flex', alignItems:'center', gap:8 }}><CheckCircle color="#ff6b35" /> Monthly Collections</h1>
+          <p className="adm-sub">{filteredPayments.length} payments in {filterYear}</p>
+        </div>
+        <button className="adm-btn adm-btn-primary" onClick={openModal}><Plus size={16}/> Record Payment</button>
+      </div>
+
+      <div style={{ display:'flex', gap:10, marginBottom:16 }}>
+        <CustomSelect value={filterYear} onChange={v => setFilterYear(Number(v))} options={years.map(y => ({ value:y, label:String(y) }))} minWidth={120} />
+      </div>
+
+      <div className="adm-card" style={{ overflowX:'auto' }}>
+        {filteredPayments.length === 0 ? (
+          <div style={{ textAlign:'center', padding:'40px 0', color:'#94a3b8' }}>No payments for {filterYear}</div>
+        ) : (
+          <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'0.82rem' }}>
+            <thead>
+              <tr style={{ borderBottom:'2px solid #f1f5f9' }}>
+                {['Customer','Month','Amount','Method','Ref','Status','Date'].map(h => (
+                  <th key={h} style={{ textAlign:'left', padding:'8px 12px', fontWeight:700, color:'#64748b', fontSize:'0.72rem', textTransform:'uppercase', whiteSpace:'nowrap' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredPayments.map(p => (
+                <tr key={p.id} style={{ borderBottom:'1px solid #f8fafc' }}>
+                  <td style={{ padding:'9px 12px', fontWeight:700, color:'#0f172a' }}>{p.scheme_customers?.name || '—'}</td>
+                  <td style={{ padding:'9px 12px', color:'#475569' }}>{SCHEME_MONTHS[p.payment_month-1]}</td>
+                  <td style={{ padding:'9px 12px', fontWeight:800, color:'#ff6b35' }}>₹{parseFloat(p.amount).toLocaleString('en-IN')}</td>
+                  <td style={{ padding:'9px 12px' }}>
+                    <span style={{ background: methodBg[p.payment_method]||'#f8fafc', color: methodColor[p.payment_method]||'#0f172a', padding:'2px 10px', borderRadius:20, fontSize:'0.72rem', fontWeight:700 }}>
+                      {p.payment_method}
+                    </span>
+                  </td>
+                  <td style={{ padding:'9px 12px', color:'#94a3b8', fontSize:'0.75rem' }}>{p.transaction_ref || '—'}</td>
+                  <td style={{ padding:'9px 12px' }}>
+                    <span className={p.status === 'confirmed' ? 'scheme-badge-active' : 'scheme-badge-pending'} style={{ padding:'2px 10px', borderRadius:20, fontSize:'0.72rem', fontWeight:700 }}>
+                      {p.status}
+                    </span>
+                  </td>
+                  <td style={{ padding:'9px 12px', color:'#94a3b8', fontSize:'0.75rem' }}>{new Date(p.created_at).toLocaleDateString('en-IN')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Record Payment Modal */}
+      {showModal && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:9999, display:'flex', alignItems:'center', justifyContent:'center', padding:16 }}>
+          <div style={{ background:'#fff', borderRadius:16, padding:'28px 28px', width:'100%', maxWidth:460, maxHeight:'90vh', overflowY:'auto', boxShadow:'0 20px 60px rgba(0,0,0,0.25)' }}>
+            <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:20 }}>
+              <div style={{ fontSize:'1.1rem', fontWeight:900, color:'#0f172a' }}>Record Payment</div>
+              <button onClick={() => setShowModal(false)} style={{ background:'none', border:'none', cursor:'pointer', color:'#94a3b8' }}><X size={20}/></button>
+            </div>
+            <form onSubmit={handleRecord} style={{ display:'flex', flexDirection:'column', gap:14 }}>
+              <div>
+                <label className="adm-form-label">Customer *</label>
+                <select className="adm-form-input" value={pForm.customer_id} onChange={e => {
+                  const sc = schemes.find(s => s.customer_id === e.target.value);
+                  setPForm(f => ({ ...f, customer_id:e.target.value, amount: sc ? String(sc.monthly_amount) : f.amount }));
+                }}>
+                  <option value="">— Select customer —</option>
+                  {customers.map(c => <option key={c.id} value={c.id}>{c.name} ({c.customer_id})</option>)}
+                </select>
+              </div>
+              <DatePicker label="Payment Date *" value={pForm.payment_date} onChange={v => {
+                const d = v ? new Date(v + 'T00:00:00') : null;
+                setPForm(f=>({...f, payment_date:v, payment_month: d ? d.getMonth()+1 : f.payment_month, payment_year: d ? d.getFullYear() : f.payment_year }));
+              }} />
+              {selectedCustomerScheme && (
+                <div style={{ background:'#fff7ed', border:'1px solid #fed7aa', borderRadius:8, padding:'10px 14px', fontSize:'0.78rem', color:'#9a3412' }}>
+                  Scheme {selectedCustomerScheme.scheme_year} · ₹{selectedCustomerScheme.monthly_amount}/mo · {selectedCustomerScheme.duration_months} months
+                </div>
+              )}
+              <div>
+                <label className="adm-form-label">Amount (₹) *</label>
+                <input type="number" className="adm-form-input" value={pForm.amount} onChange={e => setPForm(f=>({...f,amount:e.target.value}))} min={1} />
+              </div>
+              <div>
+                <label className="adm-form-label">Payment Method *</label>
+                <select className="adm-form-input" value={pForm.payment_method} onChange={e => setPForm(f=>({...f,payment_method:e.target.value}))}>
+                  {['Cash','UPI','Bank'].map(m => <option key={m}>{m}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="adm-form-label">UPI ID (optional)</label>
+                <input className="adm-form-input" value={pForm.transaction_ref} onChange={e => setPForm(f=>({...f,transaction_ref:e.target.value}))} placeholder="e.g. 9876543210@upi" />
+              </div>
+              {err && <div style={{ color:'#dc2626', fontSize:'0.8rem', background:'#fef2f2', border:'1px solid #fecaca', borderRadius:8, padding:'8px 12px' }}>{err}</div>}
+              <div style={{ display:'flex', gap:10 }}>
+                <button type="submit" className="adm-btn adm-btn-primary" disabled={saving} style={{ flex:1 }}>
+                  {saving ? <RefreshCw size={14} className="spinning"/> : <Save size={14}/>} {saving ? 'Saving…' : 'Record Payment'}
+                </button>
+                <button type="button" className="adm-btn adm-btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════════════
+   SAVINGS SCHEME — COUPON MANAGEMENT  →  /admin/savings/coupons
+══════════════════════════════════════════════════════ */
+export function AdminCouponManagement() {
+  const [coupons, setCoupons]           = useState([]);
+  const [payments, setPayments]         = useState([]);
+  const [redemptions, setRedemptions]   = useState([]);
+  const [loading, setLoading]           = useState(true);
+
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [c, p, r] = await Promise.all([
+        api('/scheme_coupons?select=*,scheme_customers(name,customer_id),savings_schemes(scheme_year,monthly_amount,duration_months,bonus_amount,status)&order=created_at.desc'),
+        api('/scheme_payments?select=scheme_id,amount&status=eq.confirmed'),
+        api('/scheme_redemptions?select=*,scheme_customers(name,customer_id)&order=redeemed_at.desc'),
+      ]);
+      setCoupons(c || []);
+      setPayments(p || []);
+      setRedemptions(r || []);
+    } catch(e) { console.error(e); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  const toggleCoupon = async (c) => {
+    await api(`/scheme_coupons?id=eq.${c.id}`, { method:'PATCH', body: JSON.stringify({ is_active: !c.is_active }) });
+    setCoupons(prev => prev.map(x => x.id === c.id ? { ...x, is_active: !x.is_active } : x));
+    toast.success(c.is_active ? 'Coupon deactivated' : 'Coupon activated');
+  };
+
+  const confirmRedemption = async (r) => {
+    await api(`/scheme_redemptions?id=eq.${r.id}`, { method:'PATCH', body: JSON.stringify({ status:'confirmed' }) });
+    setRedemptions(prev => prev.map(x => x.id === r.id ? { ...x, status:'confirmed' } : x));
+    toast.success('Redemption confirmed!');
+  };
+
+  const cancelRedemption = async (r) => {
+    if (!window.confirm('Cancel this redemption?')) return;
+    await api(`/scheme_redemptions?id=eq.${r.id}`, { method:'PATCH', body: JSON.stringify({ status:'cancelled' }) });
+    setRedemptions(prev => prev.map(x => x.id === r.id ? { ...x, status:'cancelled' } : x));
+    toast.success('Redemption cancelled');
+  };
+
+  const getPaidAmount = (schemeId) =>
+    payments.filter(p => p.scheme_id === schemeId).reduce((s,p) => s + parseFloat(p.amount||0), 0);
+
+  const getRedeemedAmount = (couponId) =>
+    redemptions.filter(r => r.coupon_id === couponId && ['confirmed','pending'].includes(r.status)).reduce((s,r) => s + parseFloat(r.redemption_amount||0), 0);
+
+  const pendingRedemptions = redemptions.filter(r => r.status === 'pending');
+
+  if (loading) return (
+    <div className="adm-page-container" style={{ display:'flex', alignItems:'center', justifyContent:'center', minHeight:300 }}>
+      <RefreshCw size={28} className="spinning" color="#ff6b35" />
+    </div>
+  );
+
+  return (
+    <div className="adm-page-container">
+      <div style={{ marginBottom:20 }}>
+        <h1 className="adm-title" style={{ display:'flex', alignItems:'center', gap:8 }}><Gift color="#ff6b35" /> Coupon Management</h1>
+        <p className="adm-sub">{coupons.length} coupons issued · {pendingRedemptions.length} pending confirmations</p>
+      </div>
+
+      {/* Pending redemptions alert */}
+      {pendingRedemptions.length > 0 && (
+        <div style={{ background:'#fffbeb', border:'1.5px solid #fde68a', borderRadius:12, padding:'14px 18px', marginBottom:20 }}>
+          <div style={{ fontWeight:800, color:'#92400e', fontSize:'0.85rem', marginBottom:12 }}>
+            ⚠️ {pendingRedemptions.length} Redemption{pendingRedemptions.length>1?'s':''} pending
+          </div>
+          {pendingRedemptions.map(r => (
+            <div key={r.id} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap', gap:8, padding:'8px 0', borderTop:'1px solid #fef3c7' }}>
+              <div>
+                <div style={{ fontWeight:700, color:'#0f172a', fontSize:'0.82rem' }}>{r.scheme_customers?.name}</div>
+                <div style={{ fontSize:'0.75rem', color:'#78716c' }}>Order: #{(r.order_reference || '—').slice(0,8)} · ₹{parseFloat(r.redemption_amount).toLocaleString('en-IN')}</div>
+              </div>
+              <div style={{ display:'flex', gap:8 }}>
+                <button className="adm-btn adm-btn-sm adm-btn-secondary" style={{ color:'#dc2626' }} onClick={() => cancelRedemption(r)}>
+                  <X size={12}/> Cancel
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Coupons table */}
+      <div className="adm-card" style={{ overflowX:'auto' }}>
+        {coupons.length === 0 ? (
+          <div style={{ textAlign:'center', padding:'40px 0', color:'#94a3b8' }}>No coupons issued yet</div>
+        ) : (
+          <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'0.82rem' }}>
+            <thead>
+              <tr style={{ borderBottom:'2px solid #f1f5f9' }}>
+                {['Coupon Code','Customer','Year','Paid','Redeemed','Available','Scheme','Active'].map(h => (
+                  <th key={h} style={{ textAlign:'left', padding:'8px 12px', fontWeight:700, color:'#64748b', fontSize:'0.72rem', textTransform:'uppercase', whiteSpace:'nowrap' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {coupons.map(c => {
+                const paid      = getPaidAmount(c.scheme_id);
+                const redeemed  = getRedeemedAmount(c.id);
+                const available = paid - redeemed;
+                const scheme    = c.savings_schemes;
+                return (
+                  <tr key={c.id} style={{ borderBottom:'1px solid #f8fafc' }}>
+                    <td style={{ padding:'10px 12px' }}>
+                      <div style={{ display:'flex', alignItems:'center', gap:6 }}>
+                        <span className="scheme-coupon-code">{c.coupon_code}</span>
+                        <button
+                          title="Copy coupon code"
+                          onClick={() => { navigator.clipboard.writeText(c.coupon_code); toast.success('Copied!'); }}
+                          style={{ background:'none', border:'none', cursor:'pointer', color:'#94a3b8', padding:'2px 4px', borderRadius:4, display:'flex', alignItems:'center' }}
+                        ><Copy size={13}/></button>
+                      </div>
+                    </td>
+                    <td style={{ padding:'10px 12px', fontWeight:700, color:'#0f172a' }}>{c.scheme_customers?.name}<div style={{ fontSize:'0.7rem', color:'#94a3b8' }}>{c.scheme_customers?.customer_id}</div></td>
+                    <td style={{ padding:'10px 12px', fontWeight:700, color:'#ff6b35' }}>{scheme?.scheme_year}</td>
+                    <td style={{ padding:'10px 12px', color:'#16a34a', fontWeight:700 }}>₹{paid.toLocaleString('en-IN')}</td>
+                    <td style={{ padding:'10px 12px', color:'#dc2626', fontWeight:600 }}>₹{redeemed.toLocaleString('en-IN')}</td>
+                    <td style={{ padding:'10px 12px' }}>
+                      <span style={{ fontWeight:900, color: available > 0 ? '#ff6b35' : '#94a3b8' }}>₹{available.toLocaleString('en-IN')}</span>
+                    </td>
+                    <td style={{ padding:'10px 12px', fontSize:'0.75rem', color:'#475569' }}>
+                      ₹{scheme?.monthly_amount}/mo × {scheme?.duration_months}m + ₹{scheme?.bonus_amount} bonus
+                    </td>
+                    <td style={{ padding:'10px 12px' }}>
+                      <button
+                        onClick={() => toggleCoupon(c)}
+                        title={c.is_active ? 'Click to deactivate' : 'Click to activate'}
+                        style={{
+                          position: 'relative', display: 'inline-flex', alignItems: 'center',
+                          width: 44, height: 24, borderRadius: 12, border: 'none', cursor: 'pointer',
+                          background: c.is_active ? '#16a34a' : '#cbd5e1',
+                          transition: 'background 0.25s',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <span style={{
+                          position: 'absolute', left: c.is_active ? 22 : 2,
+                          width: 20, height: 20, borderRadius: '50%', background: '#fff',
+                          boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
+                          transition: 'left 0.25s',
+                        }} />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════════════
+   SAVINGS SCHEME — REDEMPTION HISTORY  →  /admin/savings/redemptions
+══════════════════════════════════════════════════════ */
+export function AdminRedemptionHistory() {
+  const [redemptions, setRedemptions] = useState([]);
+  const [loading, setLoading]         = useState(true);
+  const [filterStatus, setFilterStatus] = useState('all');
+  const [orderModal, setOrderModal]   = useState(null); // { order, items, credit, couponCode, customerName }
+  const [orderLoading, setOrderLoading] = useState(false);
+
+  useEffect(() => {
+    api('/scheme_redemptions?select=*,scheme_customers(name,customer_id),scheme_coupons(coupon_code)&order=redeemed_at.desc')
+      .then(r => setRedemptions(r || []))
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  }, []);
+
+  const viewOrder = async (orderRef, redemption) => {
+    if (!orderRef) return;
+    setOrderLoading(true);
+    try {
+      const rows = await api(`/orders?id=eq.${orderRef}&select=*`);
+      const order = rows?.[0];
+      if (!order) { toast.error('Order not found'); setOrderLoading(false); return; }
+      let items = [];
+      try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (order.items || []); } catch {}
+      setOrderModal({
+        order, items,
+        credit:       parseFloat(redemption?.redemption_amount || 0),
+        couponCode:   redemption?.scheme_coupons?.coupon_code || '',
+        customerName: redemption?.scheme_customers?.name || '',
+      });
+    } catch { toast.error('Could not load order'); }
+    finally { setOrderLoading(false); }
+  };
+
+  const updateStatus = async (id, status) => {
+    await api(`/scheme_redemptions?id=eq.${id}`, { method:'PATCH', body: JSON.stringify({ status }) });
+    setRedemptions(prev => prev.map(r => r.id === id ? { ...r, status } : r));
+    toast.success(`Redemption ${status}`);
+  };
+
+  const filtered = filterStatus === 'all' ? redemptions : redemptions.filter(r => r.status === filterStatus);
+
+  const statusBadge = (s) => {
+    const map = { pending:'scheme-badge-pending', confirmed:'scheme-badge-active', cancelled:'scheme-badge-cancelled' };
+    return <span className={map[s] || ''} style={{ padding:'3px 10px', borderRadius:20, fontSize:'0.72rem', fontWeight:700 }}>{s}</span>;
+  };
+
+  if (loading) return (
+    <div className="adm-page-container" style={{ display:'flex', alignItems:'center', justifyContent:'center', minHeight:300 }}>
+      <RefreshCw size={28} className="spinning" color="#ff6b35" />
+    </div>
+  );
+
+  return (
+    <div className="adm-page-container">
+      <div style={{ marginBottom:20 }}>
+        <h1 className="adm-title" style={{ display:'flex', alignItems:'center', gap:8 }}><ArrowUpRight color="#ff6b35" /> Redemption History</h1>
+        <p className="adm-sub">{redemptions.length} total redemptions</p>
+      </div>
+
+      <div style={{ marginBottom:14 }}>
+        <CustomSelect
+          value={filterStatus}
+          onChange={v => setFilterStatus(v)}
+          options={[
+            { value:'all', label:'All Status' },
+            { value:'confirmed', label:'Confirmed' },
+            { value:'cancelled', label:'Cancelled' },
+          ]}
+          minWidth={150}
+        />
+      </div>
+
+      <div className="adm-card" style={{ overflowX:'auto' }}>
+        {filtered.length === 0 ? (
+          <div style={{ textAlign:'center', padding:'40px 0', color:'#94a3b8' }}>No redemptions found</div>
+        ) : (
+          <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'0.82rem' }}>
+            <thead>
+              <tr style={{ borderBottom:'2px solid #f1f5f9' }}>
+                {['Date','Customer','Coupon','Credit Amount','Order','Status'].map(h => (
+                  <th key={h} style={{ textAlign:'left', padding:'8px 12px', fontWeight:700, color:'#64748b', fontSize:'0.72rem', textTransform:'uppercase', whiteSpace:'nowrap' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map(r => (
+                <tr key={r.id} style={{ borderBottom:'1px solid #f8fafc' }}>
+                  <td style={{ padding:'9px 12px', color:'#94a3b8', fontSize:'0.75rem', whiteSpace:'nowrap' }}>{new Date(r.redeemed_at).toLocaleDateString('en-IN')}</td>
+                  <td style={{ padding:'9px 12px', fontWeight:700, color:'#0f172a' }}>{r.scheme_customers?.name}<div style={{ fontSize:'0.7rem', color:'#94a3b8' }}>{r.scheme_customers?.customer_id}</div></td>
+                  <td style={{ padding:'9px 12px' }}><span className="scheme-coupon-code">{r.scheme_coupons?.coupon_code || '—'}</span></td>
+                  <td style={{ padding:'9px 12px', fontWeight:800, color:'#ff6b35' }}>₹{parseFloat(r.redemption_amount).toLocaleString('en-IN')}</td>
+                  <td style={{ padding:'9px 12px' }}>
+                    {r.order_reference ? (
+                      <button
+                        onClick={() => viewOrder(r.order_reference, r)}
+                        style={{ background:'#fff7ed', border:'1px solid #fed7aa', color:'#c2410c', borderRadius:6, padding:'3px 10px', fontSize:'0.72rem', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:4 }}
+                      >
+                        <Eye size={11} /> View Order
+                      </button>
+                    ) : <span style={{ color:'#94a3b8', fontSize:'0.75rem' }}>—</span>}
+                  </td>
+                  <td style={{ padding:'9px 12px' }}>{statusBadge(r.status)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Order Detail Modal */}
+      {orderModal && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:9999, display:'flex', alignItems:'center', justifyContent:'center', padding:16 }} onClick={() => setOrderModal(null)}>
+          <div style={{ background:'#fff', borderRadius:16, maxWidth:580, width:'100%', maxHeight:'85vh', overflow:'auto', boxShadow:'0 20px 60px rgba(0,0,0,0.25)' }} onClick={e => e.stopPropagation()}>
+            {/* Modal Header */}
+            <div style={{ background:'linear-gradient(135deg,#ff6b35,#e87316)', borderRadius:'16px 16px 0 0', padding:'16px 20px', display:'flex', alignItems:'center', justifyContent:'space-between' }}>
+              <div>
+                <div style={{ fontWeight:900, fontSize:'1rem', color:'#fff' }}>Order Details</div>
+                <div style={{ fontSize:'0.75rem', color:'rgba(255,255,255,0.8)', marginTop:2 }}>#{orderModal.order.id?.slice(0,8)}</div>
+              </div>
+              <button onClick={() => setOrderModal(null)} style={{ background:'rgba(255,255,255,0.2)', border:'none', borderRadius:'50%', width:32, height:32, display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', color:'#fff' }}>
+                <X size={16} />
+              </button>
+            </div>
+            {/* Customer Info */}
+            <div style={{ padding:'16px 20px', borderBottom:'1px solid #f1f5f9' }}>
+              <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10 }}>
+                <div>
+                  <div style={{ fontSize:'0.68rem', color:'#94a3b8', fontWeight:600, textTransform:'uppercase', marginBottom:2 }}>Customer</div>
+                  <div style={{ fontWeight:800, color:'#0f172a' }}>{orderModal.order.customer_name}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize:'0.68rem', color:'#94a3b8', fontWeight:600, textTransform:'uppercase', marginBottom:2 }}>Phone</div>
+                  <div style={{ fontWeight:700, color:'#0f172a' }}>{orderModal.order.phone}</div>
+                </div>
+                <div style={{ gridColumn:'1/-1' }}>
+                  <div style={{ fontSize:'0.68rem', color:'#94a3b8', fontWeight:600, textTransform:'uppercase', marginBottom:2 }}>Address</div>
+                  <div style={{ fontWeight:600, color:'#475569', fontSize:'0.85rem' }}>{orderModal.order.address}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize:'0.68rem', color:'#94a3b8', fontWeight:600, textTransform:'uppercase', marginBottom:2 }}>Date</div>
+                  <div style={{ fontSize:'0.82rem', color:'#64748b' }}>{new Date(orderModal.order.created_at).toLocaleString('en-IN')}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize:'0.68rem', color:'#94a3b8', fontWeight:600, textTransform:'uppercase', marginBottom:2 }}>Status</div>
+                  <div style={{ fontSize:'0.82rem', fontWeight:700, color: orderModal.order.status === 'Payment Confirmed' ? '#16a34a' : '#d97706' }}>{orderModal.order.status}</div>
+                </div>
+              </div>
+            </div>
+            {/* Items */}
+            <div style={{ padding:'12px 20px' }}>
+              <div style={{ fontSize:'0.72rem', color:'#94a3b8', fontWeight:700, textTransform:'uppercase', marginBottom:8 }}>Items ({orderModal.items.length})</div>
+              <div style={{ display:'flex', flexDirection:'column', gap:4 }}>
+                {orderModal.items.map((item, i) => (
+                  <div key={i} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'6px 10px', background:'#f8fafc', borderRadius:7 }}>
+                    <div>
+                      <div style={{ fontWeight:700, fontSize:'0.82rem', color:'#0f172a' }}>{item.name}</div>
+                      {item.unit && <div style={{ fontSize:'0.68rem', color:'#94a3b8' }}>{item.unit}</div>}
+                    </div>
+                    <div style={{ textAlign:'right', flexShrink:0 }}>
+                      <div style={{ fontSize:'0.75rem', color:'#64748b' }}>×{item.quantity} @ ₹{parseFloat(item.price).toLocaleString('en-IN')}</div>
+                      <div style={{ fontWeight:800, fontSize:'0.82rem', color:'#ff6b35' }}>₹{(item.quantity * parseFloat(item.price)).toLocaleString('en-IN')}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            {/* Total + Scheme Credit */}
+            <div style={{ padding:'12px 20px 20px', borderTop:'1px solid #f1f5f9' }}>
+              {orderModal.credit > 0 && (
+                <div style={{ background:'linear-gradient(135deg,#f0fdf4,#dcfce7)', border:'1.5px solid #86efac', borderRadius:10, padding:'10px 14px', marginBottom:12 }}>
+                  <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:6 }}>
+                    <Gift size={14} color="#16a34a" />
+                    <span style={{ fontWeight:800, fontSize:'0.8rem', color:'#15803d' }}>🎟 Savings Scheme Credit Applied</span>
+                    <span style={{ fontFamily:'monospace', fontWeight:800, fontSize:'0.72rem', background:'#bbf7d0', color:'#166534', padding:'1px 7px', borderRadius:5, letterSpacing:1 }}>{orderModal.couponCode}</span>
+                  </div>
+                  <div style={{ fontSize:'0.75rem', color:'#166534', marginBottom:8 }}>{orderModal.customerName}</div>
+                  <div style={{ display:'flex', gap:0, borderRadius:8, overflow:'hidden', border:'1px solid #86efac' }}>
+                    <div style={{ flex:1, padding:'6px 12px', background:'#fff', textAlign:'center' }}>
+                      <div style={{ fontSize:'0.65rem', color:'#94a3b8', fontWeight:600, textTransform:'uppercase' }}>Order Total</div>
+                      <div style={{ fontWeight:800, fontSize:'0.88rem', color:'#94a3b8', textDecoration:'line-through' }}>₹{parseFloat(orderModal.order.total || 0).toLocaleString('en-IN')}</div>
+                    </div>
+                    <div style={{ flex:1, padding:'6px 12px', background:'#fff', textAlign:'center', borderLeft:'1px solid #86efac' }}>
+                      <div style={{ fontSize:'0.65rem', color:'#94a3b8', fontWeight:600, textTransform:'uppercase' }}>Credit</div>
+                      <div style={{ fontWeight:800, fontSize:'0.88rem', color:'#dc2626' }}>−₹{orderModal.credit.toLocaleString('en-IN')}</div>
+                    </div>
+                    <div style={{ flex:1, padding:'6px 12px', background:'#16a34a', textAlign:'center' }}>
+                      <div style={{ fontSize:'0.65rem', color:'rgba(255,255,255,0.8)', fontWeight:600, textTransform:'uppercase' }}>To Pay</div>
+                      <div style={{ fontWeight:900, fontSize:'0.95rem', color:'#fff' }}>₹{Math.max(0, parseFloat(orderModal.order.total || 0) - orderModal.credit).toLocaleString('en-IN')}</div>
+                    </div>
+                  </div>
+                </div>
+              )}
+              <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+                <span style={{ fontWeight:700, color:'#64748b' }}>Order Total</span>
+                <span style={{ fontWeight:900, fontSize:'1.1rem', color:'#ff6b35' }}>₹{parseFloat(orderModal.order.total || 0).toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {orderLoading && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.3)', zIndex:10000, display:'flex', alignItems:'center', justifyContent:'center' }}>
+          <RefreshCw size={32} className="spinning" color="#fff" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════════════
+   SAVINGS SCHEME — CUSTOMER DETAIL  →  /admin/savings/customers/:id
+══════════════════════════════════════════════════════ */
+export function AdminCustomerDetail() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+
+  const [customer, setCustomer]   = useState(null);
+  const [scheme, setScheme]       = useState(null);
+  const [payments, setPayments]   = useState([]);
+  const [coupon, setCoupon]       = useState(null);
+  const [redemptions, setRedemptions] = useState([]);
+  const [loading, setLoading]     = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [saving, setSaving]       = useState(false);
+  const [err, setErr]             = useState('');
+  const [pForm, setPForm]         = useState({
+    payment_month: new Date().getMonth() + 1,
+    payment_year:  new Date().getFullYear(),
+    amount: '',
+    payment_method: 'Cash',
+    transaction_ref: '',
+    payment_date: new Date().toISOString().slice(0, 10),
+  });
+
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [c, s, coup] = await Promise.all([
+        api(`/scheme_customers?id=eq.${id}`),
+        api(`/savings_schemes?customer_id=eq.${id}&order=scheme_year.desc`),
+        api(`/scheme_coupons?customer_id=eq.${id}&order=created_at.desc`),
+      ]);
+      const cust = c?.[0];
+      setCustomer(cust || null);
+      const activeScheme = (s || []).find(x => x.status === 'active') || s?.[0] || null;
+      setScheme(activeScheme);
+      setCoupon(coup?.[0] || null);
+      if (activeScheme) {
+        const [pmts, reds] = await Promise.all([
+          api(`/scheme_payments?scheme_id=eq.${activeScheme.id}&order=payment_year.asc,payment_month.asc`),
+          api(`/scheme_redemptions?coupon_id=eq.${coup?.[0]?.id || 0}&status=in.(pending,confirmed)`),
+        ]);
+        setPayments(pmts || []);
+        setRedemptions(reds || []);
+      }
+    } catch (e) { console.error(e); }
+    finally { setLoading(false); }
+  }, [id]);
+
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  const openModal = () => {
+    if (!scheme) return;
+    setPForm({
+      payment_month: new Date().getMonth() + 1,
+      payment_year:  new Date().getFullYear(),
+      amount: String(scheme.monthly_amount),
+      payment_method: 'Cash',
+      transaction_ref: '',
+      payment_date: new Date().toISOString().slice(0, 10),
+    });
+    setErr('');
+    setShowModal(true);
+  };
+
+  const handleRecord = async (e) => {
+    e.preventDefault();
+    if (!pForm.amount) { setErr('Enter amount.'); return; }
+    setSaving(true); setErr('');
+    try {
+      await api('/scheme_payments', {
+        method: 'POST',
+        body: JSON.stringify({
+          scheme_id: scheme.id,
+          customer_id: id,
+          payment_month: parseInt(pForm.payment_month),
+          payment_year:  parseInt(pForm.payment_year),
+          amount:        parseFloat(pForm.amount),
+          payment_method: pForm.payment_method,
+          transaction_ref: pForm.transaction_ref || null,
+          status: 'confirmed',
+          payment_date: pForm.payment_date || new Date().toISOString().slice(0, 10),
+        }),
+      });
+      const paid = await api(`/scheme_payments?scheme_id=eq.${scheme.id}&status=eq.confirmed`);
+      if ((paid || []).length >= scheme.duration_months) {
+        await api(`/savings_schemes?id=eq.${scheme.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'completed' }) });
+        toast.success('🎉 Scheme completed! All payments received.');
+      } else {
+        toast.success('Payment recorded!');
+      }
+      setShowModal(false);
+      fetchAll();
+    } catch (e) {
+      setErr(e.message?.includes('unique') ? 'Payment for this month already recorded.' : (e.message || 'Failed to save.'));
+    } finally { setSaving(false); }
+  };
+
+  if (loading) return (
+    <div className="adm-page-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 300 }}>
+      <RefreshCw size={28} className="spinning" color="#ff6b35" />
+    </div>
+  );
+
+  if (!customer) return (
+    <div className="adm-page-container">
+      <div style={{ textAlign: 'center', padding: '60px 0', color: '#94a3b8' }}>Customer not found.</div>
+    </div>
+  );
+
+  const confirmedPayments = payments.filter(p => p.status === 'confirmed');
+  const paidMonths        = confirmedPayments.length;
+  const totalMonths       = scheme?.duration_months || 0;
+  const remainingMonths   = Math.max(0, totalMonths - paidMonths);
+  const totalPaid         = confirmedPayments.reduce((s, p) => s + parseFloat(p.amount || 0), 0);
+  const totalRedeemed     = redemptions.reduce((s, r) => s + parseFloat(r.redemption_amount || 0), 0);
+  const availableCredit   = Math.max(0, totalPaid - totalRedeemed);
+  const bonusEligible     = paidMonths >= totalMonths;
+  const progressPct       = totalMonths > 0 ? Math.min(100, Math.round((paidMonths / totalMonths) * 100)) : 0;
+
+  const paidSet = new Set(payments.filter(p => p.status === 'confirmed').map(p => `${p.payment_year}-${p.payment_month}`));
+
+  const methodColor = { Cash: '#065f46', UPI: '#1e40af', Bank: '#5b21b6' };
+  const methodBg    = { Cash: '#ecfdf5', UPI: '#eff6ff', Bank: '#f5f3ff' };
+
+  return (
+    <div className="adm-page-container">
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+        <button className="adm-btn adm-btn-secondary" style={{ padding: '6px 12px' }} onClick={() => navigate('/admin/savings/customers')}>
+          ← Back
+        </button>
+        <div>
+          <h1 className="adm-title" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
+            <Users color="#ff6b35" size={22} /> {customer.name}
+          </h1>
+          <span className="scheme-coupon-code" style={{ fontSize: 12, marginTop: 2, display: 'inline-block' }}>{customer.customer_id}</span>
+        </div>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+          {scheme && scheme.status !== 'completed' && (
+            <button className="adm-btn adm-btn-primary" onClick={openModal}>
+              <Plus size={14} /> Record Payment
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, marginBottom: 20 }}>
+
+        {/* Customer Info */}
+        <div className="adm-card" style={{ padding: '18px 20px' }}>
+          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 10 }}>Customer Info</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ fontSize: '0.82rem', color: '#475569' }}><b>Phone:</b> {customer.phone}</div>
+            {customer.email && <div style={{ fontSize: '0.82rem', color: '#475569' }}><b>Email:</b> {customer.email}</div>}
+            {customer.address && <div style={{ fontSize: '0.82rem', color: '#475569' }}><b>Address:</b> {customer.address}</div>}
+            <div style={{ fontSize: '0.82rem', color: '#475569' }}><b>Joined:</b> {new Date(customer.created_at).toLocaleDateString('en-IN')}</div>
+          </div>
+        </div>
+
+        {/* Scheme Info */}
+        {scheme && (
+          <div className="adm-card" style={{ padding: '18px 20px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1 }}>Scheme {scheme.scheme_year}</div>
+              <span className={`scheme-badge-${scheme.status}`}>{scheme.status}</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <div style={{ fontSize: '0.82rem', color: '#475569' }}><b>Monthly:</b> ₹{parseFloat(scheme.monthly_amount).toLocaleString('en-IN')}</div>
+              <div style={{ fontSize: '0.82rem', color: '#475569' }}><b>Duration:</b> {totalMonths} months</div>
+              <div style={{ fontSize: '0.82rem', color: '#475569' }}><b>Bonus:</b> ₹{parseFloat(scheme.bonus_amount || 0).toLocaleString('en-IN')} {bonusEligible ? '✓ Eligible' : ''}</div>
+            </div>
+            {/* Progress */}
+            <div style={{ marginTop: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: '#64748b', marginBottom: 4 }}>
+                <span>{paidMonths}/{totalMonths} months paid</span>
+                <span style={{ color: remainingMonths > 0 ? '#f97316' : '#16a34a', fontWeight: 700 }}>
+                  {remainingMonths > 0 ? `${remainingMonths} remaining` : 'Complete!'}
+                </span>
+              </div>
+              <div className="scheme-progress-bar">
+                <div className="scheme-progress-fill" style={{ width: `${progressPct}%` }} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Credit Box */}
+        {coupon && (
+          <div className="adm-card" style={{ padding: '18px 20px' }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 10 }}>Savings Coupon</div>
+            <div className="scheme-coupon-code" style={{ fontSize: 16, marginBottom: 10 }}>{coupon.coupon_code}</div>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <div>
+                <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>Total Paid</div>
+                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#ff6b35' }}>₹{totalPaid.toLocaleString('en-IN')}</div>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>Redeemed</div>
+                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#dc2626' }}>₹{totalRedeemed.toLocaleString('en-IN')}</div>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>Available</div>
+                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#16a34a' }}>₹{availableCredit.toLocaleString('en-IN')}</div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Month Grid */}
+      {scheme && (() => {
+        // Derive start from earliest confirmed payment; fall back to Jan of scheme_year
+        const sorted = [...confirmedPayments].sort((a, b) =>
+          a.payment_year !== b.payment_year ? a.payment_year - b.payment_year : a.payment_month - b.payment_month
+        );
+        const startYear  = sorted[0]?.payment_year  || scheme.scheme_year;
+        const startMonth = sorted[0]?.payment_month || 1; // 1-based
+        const slots = Array.from({ length: totalMonths }, (_, i) => {
+          const idx0 = (startMonth - 1) + i;
+          return { year: startYear + Math.floor(idx0 / 12), month: (idx0 % 12) + 1 };
+        });
+        return (
+          <div className="adm-card" style={{ padding: '18px 20px', marginBottom: 20 }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 14 }}>
+              Month-by-Month ({totalMonths} months)
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(80px, 1fr))', gap: 8 }}>
+              {slots.map(({ year, month }, idx) => {
+                const key = `${year}-${month}`;
+                const paid = paidSet.has(key);
+                return (
+                  <div key={idx} style={{
+                    borderRadius: 10, padding: '10px 6px', textAlign: 'center',
+                    background: paid ? '#dcfce7' : '#f8fafc',
+                    border: paid ? '1.5px solid #bbf7d0' : '1.5px solid #e5e7eb',
+                  }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 700, color: paid ? '#16a34a' : '#94a3b8' }}>{SCHEME_MONTHS[month - 1].slice(0, 3)}</div>
+                    <div style={{ fontSize: '0.65rem', color: '#94a3b8', marginTop: 1 }}>{year}</div>
+                    <div style={{ fontSize: '0.78rem', color: paid ? '#15803d' : '#cbd5e1', fontWeight: 700, marginTop: 2 }}>
+                      {paid ? '✓' : '—'}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Payment History Table */}
+      <div className="adm-card" style={{ overflowX: 'auto' }}>
+        <div style={{ padding: '16px 20px 12px', fontSize: '0.9rem', fontWeight: 800, color: '#0f172a' }}>Payment History</div>
+        {payments.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '32px 0', color: '#94a3b8' }}>No payments recorded yet.</div>
+        ) : (
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+            <thead>
+              <tr style={{ borderBottom: '2px solid #f1f5f9' }}>
+                {['Month', 'Year', 'Amount', 'Method', 'Ref', 'Status', 'Date'].map(h => (
+                  <th key={h} style={{ textAlign: 'left', padding: '8px 16px', fontWeight: 700, color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {payments.map(p => (
+                <tr key={p.id} style={{ borderBottom: '1px solid #f8fafc' }}>
+                  <td style={{ padding: '10px 16px', fontWeight: 700, color: '#0f172a' }}>{SCHEME_MONTHS[p.payment_month - 1]}</td>
+                  <td style={{ padding: '10px 16px', color: '#475569' }}>{p.payment_year}</td>
+                  <td style={{ padding: '10px 16px', fontWeight: 800, color: '#ff6b35' }}>₹{parseFloat(p.amount).toLocaleString('en-IN')}</td>
+                  <td style={{ padding: '10px 16px' }}>
+                    <span style={{ background: methodBg[p.payment_method] || '#f8fafc', color: methodColor[p.payment_method] || '#0f172a', padding: '2px 10px', borderRadius: 20, fontSize: '0.72rem', fontWeight: 700 }}>
+                      {p.payment_method}
+                    </span>
+                  </td>
+                  <td style={{ padding: '10px 16px', color: '#94a3b8', fontSize: '0.75rem' }}>{p.transaction_ref || '—'}</td>
+                  <td style={{ padding: '10px 16px' }}>
+                    <span className={p.status === 'confirmed' ? 'scheme-badge-active' : 'scheme-badge-pending'} style={{ padding: '2px 10px', borderRadius: 20, fontSize: '0.72rem', fontWeight: 700 }}>
+                      {p.status}
+                    </span>
+                  </td>
+                  <td style={{ padding: '10px 16px', color: '#94a3b8', fontSize: '0.75rem' }}>{new Date(p.created_at).toLocaleDateString('en-IN')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Record Payment Modal */}
+      {showModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ background: '#fff', borderRadius: 16, padding: '28px', width: '100%', maxWidth: 440, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,0.25)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+              <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0f172a' }}>Record Payment — {customer.name}</div>
+              <button onClick={() => setShowModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}><X size={20} /></button>
+            </div>
+            <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 8, padding: '8px 14px', fontSize: '0.78rem', color: '#9a3412', marginBottom: 16 }}>
+              Scheme {scheme.scheme_year} · ₹{scheme.monthly_amount}/month · {paidMonths}/{totalMonths} paid
+            </div>
+            <form onSubmit={handleRecord} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <DatePicker label="Payment Date *" value={pForm.payment_date} onChange={v => {
+                const d = v ? new Date(v + 'T00:00:00') : null;
+                setPForm(f => ({ ...f, payment_date: v, payment_month: d ? d.getMonth() + 1 : f.payment_month, payment_year: d ? d.getFullYear() : f.payment_year }));
+              }} />
+              <div>
+                <label className="adm-form-label">Amount (₹)</label>
+                <input type="number" className="adm-form-input" value={pForm.amount} readOnly
+                  style={{ background: '#f8fafc', color: '#64748b', cursor: 'not-allowed' }} />
+              </div>
+              <div>
+                <label className="adm-form-label">Payment Method</label>
+                <select className="adm-form-input" value={pForm.payment_method} onChange={e => setPForm(f => ({ ...f, payment_method: e.target.value }))}>
+                  {['Cash', 'UPI', 'Bank'].map(m => <option key={m}>{m}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="adm-form-label">UPI ID (optional)</label>
+                <input className="adm-form-input" value={pForm.transaction_ref} onChange={e => setPForm(f => ({ ...f, transaction_ref: e.target.value }))} placeholder="e.g. 9876543210@upi" />
+              </div>
+              {err && <div style={{ color: '#dc2626', fontSize: '0.8rem', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '8px 12px' }}>{err}</div>}
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button type="submit" className="adm-btn adm-btn-primary" disabled={saving} style={{ flex: 1 }}>
+                  {saving ? <RefreshCw size={14} className="spinning" /> : <Save size={14} />} {saving ? 'Saving…' : 'Record Payment'}
+                </button>
+                <button type="button" className="adm-btn adm-btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

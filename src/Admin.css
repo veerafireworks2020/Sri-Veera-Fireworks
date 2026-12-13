@@ -1061,3 +1061,89 @@
     transform: translateX(0);
   }
 }
+
+/* ── Savings Scheme (சீட்டு திட்டம்) ────────────────────────────────────── */
+
+.scheme-coupon-code {
+  font-family: 'Courier New', Courier, monospace;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 2px;
+  color: #0f766e;
+  background: #f0fdfa;
+  border: 1.5px solid #99f6e4;
+  border-radius: 7px;
+  padding: 3px 10px;
+  display: inline-block;
+}
+
+.scheme-badge-active    { background: #dcfce7; color: #16a34a; border-radius: 6px; padding: 2px 10px; font-size: 12px; font-weight: 700; }
+.scheme-badge-completed { background: #dbeafe; color: #1d4ed8; border-radius: 6px; padding: 2px 10px; font-size: 12px; font-weight: 700; }
+.scheme-badge-cancelled { background: #fee2e2; color: #dc2626; border-radius: 6px; padding: 2px 10px; font-size: 12px; font-weight: 700; }
+.scheme-badge-pending   { background: #fef9c3; color: #a16207; border-radius: 6px; padding: 2px 10px; font-size: 12px; font-weight: 700; }
+.scheme-badge-confirmed { background: #dcfce7; color: #16a34a; border-radius: 6px; padding: 2px 10px; font-size: 12px; font-weight: 700; }
+
+.pmeth-cash   { background: #dcfce7; color: #15803d; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700; }
+.pmeth-gpay   { background: #ede9fe; color: #7c3aed; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700; }
+.pmeth-upi    { background: #dbeafe; color: #1d4ed8; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700; }
+.pmeth-bank   { background: #fce7f3; color: #9d174d; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700; }
+.pmeth-other  { background: #f3f4f6; color: #374151; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700; }
+
+.scheme-progress-bar {
+  height: 7px;
+  background: #e5e7eb;
+  border-radius: 99px;
+  overflow: hidden;
+  flex: 1;
+}
+.scheme-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f97316 0%, #e87316 100%);
+  border-radius: 99px;
+  transition: width 0.4s ease;
+}
+
+.scheme-credit-box {
+  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+  border: 1.5px solid #bbf7d0;
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+.scheme-credit-box .credit-amt {
+  font-size: 22px;
+  font-weight: 800;
+  color: #16a34a;
+}
+.scheme-credit-box .credit-label {
+  font-size: 11px;
+  color: #15803d;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.scheme-kpi-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.scheme-kpi-card .kpi-label {
+  font-size: 12px;
+  color: #6b7280;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.scheme-kpi-card .kpi-value {
+  font-size: 24px;
+  font-weight: 800;
+  color: #111827;
+}
+.scheme-kpi-card .kpi-sub {
+  font-size: 12px;
+  color: #9ca3af;
+}

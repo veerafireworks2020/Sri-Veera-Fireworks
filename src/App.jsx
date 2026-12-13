@@ -57,6 +57,14 @@ import AdminLayout, {
   AdminSettings,
   AdminOrders,
   AdminDashboard,
+  AdminPromoImages,
+  AdminSavingsDashboard,
+  AdminSchemeCustomers,
+  AdminCreateCustomer,
+  AdminCustomerDetail,
+  AdminMonthlyCollections,
+  AdminCouponManagement,
+  AdminRedemptionHistory,
 } from './pages/Admin'
 
 export default function App() {
@@ -84,8 +92,16 @@ export default function App() {
             <Route path="categories"  element={<AdminCategories />} />
             <Route path="products"    element={<AdminProducts />} />
             <Route path="banners"     element={<AdminHeroBanners />} />
+            <Route path="promo"        element={<AdminPromoImages />} />
             <Route path="announcement" element={<AdminAnnouncement />} />
             <Route path="settings"    element={<AdminSettings />} />
+            <Route path="savings/dashboard"     element={<AdminSavingsDashboard />} />
+            <Route path="savings/customers"     element={<AdminSchemeCustomers />} />
+            <Route path="savings/customers/new" element={<AdminCreateCustomer />} />
+            <Route path="savings/customers/:id" element={<AdminCustomerDetail />} />
+            <Route path="savings/collections"   element={<AdminMonthlyCollections />} />
+            <Route path="savings/coupons"       element={<AdminCouponManagement />} />
+            <Route path="savings/redemptions"   element={<AdminRedemptionHistory />} />
           </Route>
         </Routes>
       </ShopProvider>
