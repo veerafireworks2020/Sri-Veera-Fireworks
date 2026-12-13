@@ -3636,6 +3636,8 @@ export function AdminCreateCustomer() {
   const handleSave = async (e) => {
     e.preventDefault();
     if (!form.name.trim() || !form.phone.trim()) { setErr('Name and phone are required.'); return; }
+    if (!form.email.trim()) { setErr('Email is required.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setErr('Enter a valid email address.'); return; }
     if (!/^\d{10}$/.test(form.phone.trim())) { setErr('Enter a valid 10-digit phone number.'); return; }
     setSaving(true); setErr('');
 
@@ -3712,8 +3714,8 @@ export function AdminCreateCustomer() {
               <input className="adm-form-input" value={form.phone} onChange={e => setForm(f=>({...f,phone:e.target.value}))} placeholder="10-digit mobile number" maxLength={10} />
             </div>
             <div>
-              <label className="adm-form-label">Email</label>
-              <input className="adm-form-input" value={form.email} onChange={e => setForm(f=>({...f,email:e.target.value}))} placeholder="optional" />
+              <label className="adm-form-label">Email *</label>
+              <input className="adm-form-input" value={form.email} onChange={e => setForm(f=>({...f,email:e.target.value}))} placeholder="e.g. customer@gmail.com" />
             </div>
             <div>
               <label className="adm-form-label">Address</label>
