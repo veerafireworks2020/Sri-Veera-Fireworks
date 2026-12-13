@@ -4003,6 +4003,7 @@ export function AdminMonthlyCollections() {
     if (!pForm.customer_id || !pForm.amount) { setErr('Select a customer and enter amount.'); return; }
     const scheme = schemes.find(s => s.customer_id === pForm.customer_id);
     if (!scheme) { setErr('No active scheme found for this customer.'); return; }
+    const cust = customers.find(c => c.id === pForm.customer_id);
     setSaving(true); setErr('');
     try {
       await api('/scheme_payments', {
@@ -4017,11 +4018,37 @@ export function AdminMonthlyCollections() {
       });
       // Check if scheme is now complete
       const paid = await api(`/scheme_payments?scheme_id=eq.${scheme.id}&status=eq.confirmed`);
-      if ((paid||[]).length >= scheme.duration_months) {
+      const isComplete = (paid||[]).length >= scheme.duration_months;
+      if (isComplete) {
         await api(`/savings_schemes?id=eq.${scheme.id}`, { method:'PATCH', body: JSON.stringify({ status:'completed' }) });
         toast.success('🎉 Scheme completed! All payments received.');
       } else {
         toast.success('Payment recorded!');
+      }
+      // Send invoice email (fire & forget)
+      if (cust?.email) {
+        const totalPaid = (paid||[]).reduce((s, p) => s + parseFloat(p.amount||0), 0);
+        fetch('https://zjjlqewqzhnyfhjqsbwu.supabase.co/functions/v1/send-payment-invoice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customerEmail:  cust.email,
+            customerName:   cust.name,
+            customerId:     cust.customer_id,
+            paymentMonth:   parseInt(pForm.payment_month),
+            paymentYear:    parseInt(pForm.payment_year),
+            amount:         parseFloat(pForm.amount),
+            paymentMethod:  pForm.payment_method,
+            transactionRef: pForm.transaction_ref || null,
+            paymentDate:    pForm.payment_date || new Date().toISOString().slice(0,10),
+            totalPaid,
+            paidMonths:     (paid||[]).length,
+            totalMonths:    scheme.duration_months,
+            monthlyAmount:  scheme.monthly_amount,
+            bonusAmount:    scheme.bonus_amount || 0,
+            receiptNo:      `SVF-${Date.now().toString().slice(-6)}`,
+          }),
+        }).catch(() => {});
       }
       setShowModal(false);
       fetchAll();
@@ -4609,11 +4636,37 @@ export function AdminCustomerDetail() {
         }),
       });
       const paid = await api(`/scheme_payments?scheme_id=eq.${scheme.id}&status=eq.confirmed`);
-      if ((paid || []).length >= scheme.duration_months) {
+      const isComplete = (paid || []).length >= scheme.duration_months;
+      if (isComplete) {
         await api(`/savings_schemes?id=eq.${scheme.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'completed' }) });
         toast.success('🎉 Scheme completed! All payments received.');
       } else {
         toast.success('Payment recorded!');
+      }
+      // Send invoice email (fire & forget)
+      if (customer?.email) {
+        const totalPaid = (paid||[]).reduce((s, p) => s + parseFloat(p.amount||0), 0);
+        fetch('https://zjjlqewqzhnyfhjqsbwu.supabase.co/functions/v1/send-payment-invoice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customerEmail:  customer.email,
+            customerName:   customer.name,
+            customerId:     customer.customer_id,
+            paymentMonth:   parseInt(pForm.payment_month),
+            paymentYear:    parseInt(pForm.payment_year),
+            amount:         parseFloat(pForm.amount),
+            paymentMethod:  pForm.payment_method,
+            transactionRef: pForm.transaction_ref || null,
+            paymentDate:    pForm.payment_date || new Date().toISOString().slice(0,10),
+            totalPaid,
+            paidMonths:     (paid||[]).length,
+            totalMonths:    scheme.duration_months,
+            monthlyAmount:  scheme.monthly_amount,
+            bonusAmount:    scheme.bonus_amount || 0,
+            receiptNo:      `SVF-${Date.now().toString().slice(-6)}`,
+          }),
+        }).catch(() => {});
       }
       setShowModal(false);
       fetchAll();
