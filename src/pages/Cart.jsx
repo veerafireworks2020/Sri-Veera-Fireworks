@@ -99,16 +99,20 @@ export default function Cart() {
         return
       }
 
-      // 4. Fetch scheme_id + confirmed payments credit in parallel
+      // 4. Fetch scheme details + confirmed payments credit in parallel
       const [schemeRes, pmtRes] = await Promise.all([
-        fetch(`${SUPABASE_URL}/rest/v1/savings_schemes?customer_id=eq.${coupon.customer_id}&select=id&limit=1`,
+        fetch(`${SUPABASE_URL}/rest/v1/savings_schemes?customer_id=eq.${coupon.customer_id}&select=id,bonus_amount,duration_months&limit=1`,
           { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } }),
         fetch(`${SUPABASE_URL}/rest/v1/scheme_payments?customer_id=eq.${coupon.customer_id}&status=eq.confirmed&select=amount`,
           { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } }),
       ])
       const [schemes, pmts] = await Promise.all([schemeRes.json(), pmtRes.json()])
       const schemeId = schemes?.[0]?.id || null
-      const availableCredit = (pmts || []).reduce((s, p) => s + parseFloat(p.amount || 0), 0)
+      const paidMonths = (pmts || []).length
+      const durationMonths = schemes?.[0]?.duration_months || 0
+      const bonusEligible = durationMonths > 0 && paidMonths >= durationMonths
+      const bonusAmount = bonusEligible ? parseFloat(schemes?.[0]?.bonus_amount || 0) : 0
+      const availableCredit = (pmts || []).reduce((s, p) => s + parseFloat(p.amount || 0), 0) + bonusAmount
 
       if (availableCredit <= 0) { setCouponErr('No savings credit available on this coupon.'); return }
 

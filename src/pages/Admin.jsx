@@ -4695,8 +4695,9 @@ export function AdminCustomerDetail() {
   const remainingMonths   = Math.max(0, totalMonths - paidMonths);
   const totalPaid         = confirmedPayments.reduce((s, p) => s + parseFloat(p.amount || 0), 0);
   const totalRedeemed     = redemptions.reduce((s, r) => s + parseFloat(r.redemption_amount || 0), 0);
-  const availableCredit   = Math.max(0, totalPaid - totalRedeemed);
   const bonusEligible     = paidMonths >= totalMonths;
+  const bonusAmount       = bonusEligible ? parseFloat(scheme?.bonus_amount || 0) : 0;
+  const availableCredit   = Math.max(0, totalPaid + bonusAmount - totalRedeemed);
   const progressPct       = totalMonths > 0 ? Math.min(100, Math.round((paidMonths / totalMonths) * 100)) : 0;
 
   const paidSet = new Set(payments.filter(p => p.status === 'confirmed').map(p => `${p.payment_year}-${p.payment_month}`));
@@ -4773,8 +4774,9 @@ export function AdminCustomerDetail() {
             <div className="scheme-coupon-code" style={{ fontSize: 16, marginBottom: 10 }}>{coupon.coupon_code}</div>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               <div>
-                <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>Total Paid</div>
-                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#ff6b35' }}>₹{totalPaid.toLocaleString('en-IN')}</div>
+                <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>Coupon Value</div>
+                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#ff6b35' }}>₹{(totalPaid + bonusAmount).toLocaleString('en-IN')}</div>
+                {bonusEligible && <div style={{ fontSize: '0.68rem', color: '#16a34a' }}>incl. ₹{bonusAmount.toLocaleString('en-IN')} bonus</div>}
               </div>
               <div>
                 <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>Redeemed</div>
