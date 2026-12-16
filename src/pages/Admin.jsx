@@ -3502,23 +3502,49 @@ export function AdminSavingsDashboard() {
 export function AdminSchemeCustomers() {
   const navigate = useNavigate();
   const [customers, setCustomers] = useState([]);
-  const [schemes, setSchemes]     = useState([]);
-  const [loading, setLoading]     = useState(true);
-  const [search, setSearch]       = useState('');
+  const [schemes, setSchemes]         = useState([]);
+  const [loading, setLoading]         = useState(true);
+  const [search, setSearch]           = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null); // { id, name, customer_id }
+  const [deleting, setDeleting]       = useState(false);
 
-  useEffect(() => {
-    Promise.all([
-      api('/scheme_customers?order=created_at.desc'),
-      api('/savings_schemes?select=id,customer_id,scheme_year,monthly_amount,bonus_amount,duration_months,status'),
-    ]).then(([c, s]) => {
-      setCustomers(c || []);
-      setSchemes(s || []);
-    }).catch(console.error).finally(() => setLoading(false));
-  }, []);
+  const loadAll = () => Promise.all([
+    api('/scheme_customers?order=created_at.desc'),
+    api('/savings_schemes?select=id,customer_id,scheme_year,monthly_amount,bonus_amount,duration_months,status'),
+  ]).then(([c, s]) => {
+    setCustomers(c || []);
+    setSchemes(s || []);
+  }).catch(console.error).finally(() => setLoading(false));
+
+  useEffect(() => { loadAll(); }, []);
 
   const toggleActive = async (c) => {
     await api(`/scheme_customers?id=eq.${c.id}`, { method:'PATCH', body: JSON.stringify({ is_active: !c.is_active }) });
     setCustomers(prev => prev.map(x => x.id === c.id ? { ...x, is_active: !x.is_active } : x));
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const custSchemes = schemes.filter(s => s.customer_id === deleteTarget.id);
+      const allCoupons  = await api(`/scheme_coupons?customer_id=eq.${deleteTarget.id}`);
+      for (const sch of custSchemes) {
+        const coup = (allCoupons || []).find(c => c.scheme_id === sch.id);
+        if (coup) await api(`/scheme_redemptions?coupon_id=eq.${coup.id}`, { method: 'DELETE' });
+        await api(`/scheme_payments?scheme_id=eq.${sch.id}`, { method: 'DELETE' });
+      }
+      await api(`/scheme_coupons?customer_id=eq.${deleteTarget.id}`, { method: 'DELETE' });
+      await api(`/savings_schemes?customer_id=eq.${deleteTarget.id}`, { method: 'DELETE' });
+      await api(`/scheme_customers?id=eq.${deleteTarget.id}`, { method: 'DELETE' });
+      toast.success(`${deleteTarget.name} deleted.`);
+      setDeleteTarget(null);
+      loadAll();
+    } catch (e) {
+      toast.error(e.message || 'Delete failed.');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const filtered = customers.filter(c => {
@@ -3594,6 +3620,9 @@ export function AdminSchemeCustomers() {
                         <button className="adm-btn adm-btn-sm adm-btn-secondary" style={{ color: c.is_active ? '#dc2626' : '#16a34a' }} onClick={() => toggleActive(c)}>
                           {c.is_active ? <ToggleRight size={14}/> : <ToggleLeft size={14}/>}
                         </button>
+                        <button className="adm-btn adm-btn-sm adm-btn-secondary" style={{ color: '#dc2626', borderColor: '#fecaca' }} onClick={() => setDeleteTarget({ id: c.id, name: c.name, customer_id: c.customer_id })}>
+                          <Trash2 size={12} />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -3603,6 +3632,38 @@ export function AdminSchemeCustomers() {
           </table>
         )}
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:9999, display:'flex', alignItems:'center', justifyContent:'center', padding:16 }}>
+          <div style={{ background:'#fff', borderRadius:16, padding:'28px', width:'100%', maxWidth:400, boxShadow:'0 20px 60px rgba(0,0,0,0.25)' }}>
+            <div style={{ display:'flex', alignItems:'center', gap:12, marginBottom:16 }}>
+              <div style={{ width:44, height:44, borderRadius:'50%', background:'#fef2f2', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+                <Trash2 size={22} color="#dc2626" />
+              </div>
+              <div>
+                <div style={{ fontWeight:900, fontSize:'1rem', color:'#0f172a' }}>Delete Customer</div>
+                <div style={{ fontSize:'0.8rem', color:'#94a3b8', marginTop:2 }}>This action cannot be undone</div>
+              </div>
+            </div>
+            <div style={{ background:'#fef2f2', border:'1px solid #fecaca', borderRadius:10, padding:'12px 16px', marginBottom:20, fontSize:'0.85rem', color:'#7f1d1d', lineHeight:1.6 }}>
+              You are about to permanently delete <b>{deleteTarget.name}</b> ({deleteTarget.customer_id}) along with all their schemes, payments, coupons, and redemptions.
+            </div>
+            <div style={{ display:'flex', gap:10 }}>
+              <button
+                className="adm-btn"
+                disabled={deleting}
+                onClick={handleDelete}
+                style={{ flex:1, background:'#dc2626', color:'#fff', border:'none', display:'flex', alignItems:'center', justifyContent:'center', gap:6, fontWeight:700 }}
+              >
+                {deleting ? <RefreshCw size={14} className="spinning"/> : <Trash2 size={14}/>}
+                {deleting ? 'Deleting…' : 'Yes, Delete'}
+              </button>
+              <button className="adm-btn adm-btn-secondary" onClick={() => setDeleteTarget(null)} disabled={deleting}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
