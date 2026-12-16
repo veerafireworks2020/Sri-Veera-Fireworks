@@ -4633,6 +4633,10 @@ export function AdminCustomerDetail() {
   const [redemptions, setRedemptions]   = useState([]);
   const [loading, setLoading]           = useState(true);
 
+  // Delete modal
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleting, setDeleting]               = useState(false);
+
   // Record Payment modal
   const [showModal, setShowModal]       = useState(false);
   const [saving, setSaving]             = useState(false);
@@ -4857,9 +4861,6 @@ export function AdminCustomerDetail() {
 
   const methodColor = { Cash: '#065f46', UPI: '#1e40af', Bank: '#5b21b6' };
   const methodBg    = { Cash: '#ecfdf5', UPI: '#eff6ff', Bank: '#f5f3ff' };
-
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [deleting, setDeleting]               = useState(false);
 
   const handleDelete = async () => {
     setDeleting(true);
