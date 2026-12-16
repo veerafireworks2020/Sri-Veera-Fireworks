@@ -4797,6 +4797,25 @@ export function AdminCustomerDetail() {
   const methodColor = { Cash: '#065f46', UPI: '#1e40af', Bank: '#5b21b6' };
   const methodBg    = { Cash: '#ecfdf5', UPI: '#eff6ff', Bank: '#f5f3ff' };
 
+  const handleDelete = async () => {
+    if (!window.confirm(`Delete ${customer.name} (${customer.customer_id}) and ALL their schemes, payments, and coupons? This cannot be undone.`)) return;
+    try {
+      // Delete in order: redemptions → payments → coupons → schemes → customer
+      for (const sch of schemes) {
+        const coup = coupons.find(c => c.scheme_id === sch.id);
+        if (coup) await api(`/scheme_redemptions?coupon_id=eq.${coup.id}`, { method: 'DELETE' });
+        await api(`/scheme_payments?scheme_id=eq.${sch.id}`, { method: 'DELETE' });
+      }
+      await api(`/scheme_coupons?customer_id=eq.${id}`, { method: 'DELETE' });
+      await api(`/savings_schemes?customer_id=eq.${id}`, { method: 'DELETE' });
+      await api(`/scheme_customers?id=eq.${id}`, { method: 'DELETE' });
+      toast.success('Customer deleted.');
+      navigate('/admin/savings/customers');
+    } catch (e) {
+      toast.error(e.message || 'Delete failed.');
+    }
+  };
+
   return (
     <div className="adm-page-container">
       {/* Header */}
@@ -4810,7 +4829,13 @@ export function AdminCustomerDetail() {
           </h1>
           <span className="scheme-coupon-code" style={{ fontSize: 12, marginTop: 2, display: 'inline-block' }}>{customer.customer_id}</span>
         </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="adm-btn adm-btn-secondary" onClick={() => navigate(`/admin/savings/customers/new?edit=${id}`)}>
+            Edit
+          </button>
+          <button className="adm-btn adm-btn-secondary" style={{ color: '#dc2626', borderColor: '#fecaca' }} onClick={handleDelete}>
+            Delete
+          </button>
           <button className="adm-btn adm-btn-secondary" onClick={() => { setSchemeForm({ scheme_year: new Date().getFullYear() + 1, monthly_amount: '', duration_months: '9', bonus_amount: '' }); setAddErr(''); setShowAddScheme(true); }}>
             <Plus size={14} /> Add Scheme
           </button>
