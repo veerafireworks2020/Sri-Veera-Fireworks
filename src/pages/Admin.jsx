@@ -4665,10 +4665,11 @@ export function AdminCustomerDetail() {
   const scheme = schemes.find(s => s.id === selectedSchemeId) || null;
   const coupon = coupons.find(c => c.scheme_id === selectedSchemeId) || null;
 
-  // Load payments + redemptions whenever selected scheme changes
+  // Load payments + redemptions for a given scheme.
+  // Always pass allCoupons explicitly — no state dependency to avoid re-render loops.
   const loadSchemeData = useCallback(async (schemeId, allCoupons) => {
     if (!schemeId) return;
-    const matchCoupon = (allCoupons || coupons).find(c => c.scheme_id === schemeId);
+    const matchCoupon = (allCoupons || []).find(c => c.scheme_id === schemeId);
     const [pmts, reds] = await Promise.all([
       api(`/scheme_payments?scheme_id=eq.${schemeId}&order=payment_year.asc,payment_month.asc`),
       matchCoupon
@@ -4677,7 +4678,7 @@ export function AdminCustomerDetail() {
     ]);
     setPayments(pmts || []);
     setRedemptions(reds || []);
-  }, [coupons]);
+  }, []);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
