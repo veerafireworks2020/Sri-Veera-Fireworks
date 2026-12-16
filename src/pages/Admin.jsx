@@ -4029,7 +4029,9 @@ export function AdminMonthlyCollections() {
       }
       // Send invoice email (fire & forget)
       if (cust?.email) {
-        const totalPaid = (paid||[]).reduce((s, p) => s + parseFloat(p.amount||0), 0);
+        const totalPaid  = (paid||[]).reduce((s, p) => s + parseFloat(p.amount||0), 0);
+        const paidCount  = (paid||[]).length;
+        const receiptNo  = `${pForm.payment_year}${String(paidCount).padStart(4, '0')}`;
         fetch('https://zjjlqewqzhnyfhjqsbwu.supabase.co/functions/v1/send-payment-invoice', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -4037,6 +4039,8 @@ export function AdminMonthlyCollections() {
             customerEmail:  cust.email,
             customerName:   cust.name,
             customerId:     cust.customer_id,
+            phone:          cust.phone || '',
+            city:           cust.address || '',
             paymentMonth:   parseInt(pForm.payment_month),
             paymentYear:    parseInt(pForm.payment_year),
             amount:         parseFloat(pForm.amount),
@@ -4044,11 +4048,12 @@ export function AdminMonthlyCollections() {
             transactionRef: pForm.transaction_ref || null,
             paymentDate:    pForm.payment_date || new Date().toISOString().slice(0,10),
             totalPaid,
-            paidMonths:     (paid||[]).length,
+            paidMonths:     paidCount,
             totalMonths:    scheme.duration_months,
             monthlyAmount:  scheme.monthly_amount,
             bonusAmount:    scheme.bonus_amount || 0,
-            receiptNo:      Date.now().toString().slice(-6),
+            schemeYear:     scheme.scheme_year,
+            receiptNo,
           }),
         }).catch(() => {});
       }
@@ -4647,7 +4652,9 @@ export function AdminCustomerDetail() {
       }
       // Send invoice email (fire & forget)
       if (customer?.email) {
-        const totalPaid = (paid||[]).reduce((s, p) => s + parseFloat(p.amount||0), 0);
+        const totalPaid  = (paid||[]).reduce((s, p) => s + parseFloat(p.amount||0), 0);
+        const paidCount  = (paid||[]).length;
+        const receiptNo  = `${pForm.payment_year}${String(paidCount).padStart(4, '0')}`;
         fetch('https://zjjlqewqzhnyfhjqsbwu.supabase.co/functions/v1/send-payment-invoice', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -4655,6 +4662,8 @@ export function AdminCustomerDetail() {
             customerEmail:  customer.email,
             customerName:   customer.name,
             customerId:     customer.customer_id,
+            phone:          customer.phone || '',
+            city:           customer.address || '',
             paymentMonth:   parseInt(pForm.payment_month),
             paymentYear:    parseInt(pForm.payment_year),
             amount:         parseFloat(pForm.amount),
@@ -4662,11 +4671,12 @@ export function AdminCustomerDetail() {
             transactionRef: pForm.transaction_ref || null,
             paymentDate:    pForm.payment_date || new Date().toISOString().slice(0,10),
             totalPaid,
-            paidMonths:     (paid||[]).length,
+            paidMonths:     paidCount,
             totalMonths:    scheme.duration_months,
             monthlyAmount:  scheme.monthly_amount,
             bonusAmount:    scheme.bonus_amount || 0,
-            receiptNo:      Date.now().toString().slice(-6),
+            schemeYear:     scheme.scheme_year,
+            receiptNo,
           }),
         }).catch(() => {});
       }
