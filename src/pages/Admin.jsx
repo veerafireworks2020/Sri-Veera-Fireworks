@@ -4797,10 +4797,12 @@ export function AdminCustomerDetail() {
   const methodColor = { Cash: '#065f46', UPI: '#1e40af', Bank: '#5b21b6' };
   const methodBg    = { Cash: '#ecfdf5', UPI: '#eff6ff', Bank: '#f5f3ff' };
 
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleting, setDeleting]               = useState(false);
+
   const handleDelete = async () => {
-    if (!window.confirm(`Delete ${customer.name} (${customer.customer_id}) and ALL their schemes, payments, and coupons? This cannot be undone.`)) return;
+    setDeleting(true);
     try {
-      // Delete in order: redemptions → payments → coupons → schemes → customer
       for (const sch of schemes) {
         const coup = coupons.find(c => c.scheme_id === sch.id);
         if (coup) await api(`/scheme_redemptions?coupon_id=eq.${coup.id}`, { method: 'DELETE' });
@@ -4813,6 +4815,8 @@ export function AdminCustomerDetail() {
       navigate('/admin/savings/customers');
     } catch (e) {
       toast.error(e.message || 'Delete failed.');
+      setDeleting(false);
+      setShowDeleteModal(false);
     }
   };
 
@@ -4831,10 +4835,10 @@ export function AdminCustomerDetail() {
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button className="adm-btn adm-btn-secondary" onClick={() => navigate(`/admin/savings/customers/new?edit=${id}`)}>
-            Edit
+            <Edit2 size={14} /> Edit
           </button>
-          <button className="adm-btn adm-btn-secondary" style={{ color: '#dc2626', borderColor: '#fecaca' }} onClick={handleDelete}>
-            Delete
+          <button className="adm-btn adm-btn-secondary" style={{ color: '#dc2626', borderColor: '#fecaca' }} onClick={() => setShowDeleteModal(true)}>
+            <Trash2 size={14} /> Delete
           </button>
           <button className="adm-btn adm-btn-secondary" onClick={() => { setSchemeForm({ scheme_year: new Date().getFullYear() + 1, monthly_amount: '', duration_months: '9', bonus_amount: '' }); setAddErr(''); setShowAddScheme(true); }}>
             <Plus size={14} /> Add Scheme
@@ -5053,6 +5057,38 @@ export function AdminCustomerDetail() {
                 <button type="button" className="adm-btn adm-btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ background: '#fff', borderRadius: 16, padding: '28px', width: '100%', maxWidth: 400, boxShadow: '0 20px 60px rgba(0,0,0,0.25)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+              <div style={{ width: 44, height: 44, borderRadius: '50%', background: '#fef2f2', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <Trash2 size={22} color="#dc2626" />
+              </div>
+              <div>
+                <div style={{ fontWeight: 900, fontSize: '1rem', color: '#0f172a' }}>Delete Customer</div>
+                <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: 2 }}>This action cannot be undone</div>
+              </div>
+            </div>
+            <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '12px 16px', marginBottom: 20, fontSize: '0.85rem', color: '#7f1d1d', lineHeight: 1.6 }}>
+              You are about to permanently delete <b>{customer.name}</b> ({customer.customer_id}) along with all their schemes, payments, coupons, and redemptions.
+            </div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                className="adm-btn"
+                disabled={deleting}
+                onClick={handleDelete}
+                style={{ flex: 1, background: '#dc2626', color: '#fff', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontWeight: 700 }}
+              >
+                {deleting ? <RefreshCw size={14} className="spinning" /> : <Trash2 size={14} />}
+                {deleting ? 'Deleting…' : 'Yes, Delete'}
+              </button>
+              <button className="adm-btn adm-btn-secondary" onClick={() => setShowDeleteModal(false)} disabled={deleting}>Cancel</button>
+            </div>
           </div>
         </div>
       )}
