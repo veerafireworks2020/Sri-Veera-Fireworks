@@ -4564,16 +4564,19 @@ export function AdminCustomerDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const [customer, setCustomer]   = useState(null);
-  const [scheme, setScheme]       = useState(null);
-  const [payments, setPayments]   = useState([]);
-  const [coupon, setCoupon]       = useState(null);
-  const [redemptions, setRedemptions] = useState([]);
-  const [loading, setLoading]     = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [saving, setSaving]       = useState(false);
-  const [err, setErr]             = useState('');
-  const [pForm, setPForm]         = useState({
+  const [customer, setCustomer]         = useState(null);
+  const [schemes, setSchemes]           = useState([]);
+  const [coupons, setCoupons]           = useState([]);
+  const [selectedSchemeId, setSelectedSchemeId] = useState(null);
+  const [payments, setPayments]         = useState([]);
+  const [redemptions, setRedemptions]   = useState([]);
+  const [loading, setLoading]           = useState(true);
+
+  // Record Payment modal
+  const [showModal, setShowModal]       = useState(false);
+  const [saving, setSaving]             = useState(false);
+  const [err, setErr]                   = useState('');
+  const [pForm, setPForm]               = useState({
     payment_month: new Date().getMonth() + 1,
     payment_year:  new Date().getFullYear(),
     amount: '',
@@ -4581,6 +4584,35 @@ export function AdminCustomerDetail() {
     transaction_ref: '',
     payment_date: new Date().toISOString().slice(0, 10),
   });
+
+  // Add New Scheme modal
+  const [showAddScheme, setShowAddScheme] = useState(false);
+  const [addingScheme, setAddingScheme]   = useState(false);
+  const [addErr, setAddErr]               = useState('');
+  const [schemeForm, setSchemeForm]       = useState({
+    scheme_year: new Date().getFullYear() + 1,
+    monthly_amount: '',
+    duration_months: '9',
+    bonus_amount: '',
+  });
+
+  // Derived: currently selected scheme and its coupon
+  const scheme = schemes.find(s => s.id === selectedSchemeId) || null;
+  const coupon = coupons.find(c => c.scheme_id === selectedSchemeId) || null;
+
+  // Load payments + redemptions whenever selected scheme changes
+  const loadSchemeData = useCallback(async (schemeId, allCoupons) => {
+    if (!schemeId) return;
+    const matchCoupon = (allCoupons || coupons).find(c => c.scheme_id === schemeId);
+    const [pmts, reds] = await Promise.all([
+      api(`/scheme_payments?scheme_id=eq.${schemeId}&order=payment_year.asc,payment_month.asc`),
+      matchCoupon
+        ? api(`/scheme_redemptions?coupon_id=eq.${matchCoupon.id}&status=in.(pending,confirmed)`)
+        : Promise.resolve([]),
+    ]);
+    setPayments(pmts || []);
+    setRedemptions(reds || []);
+  }, [coupons]);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -4590,24 +4622,74 @@ export function AdminCustomerDetail() {
         api(`/savings_schemes?customer_id=eq.${id}&order=scheme_year.desc`),
         api(`/scheme_coupons?customer_id=eq.${id}&order=created_at.desc`),
       ]);
-      const cust = c?.[0];
-      setCustomer(cust || null);
-      const activeScheme = (s || []).find(x => x.status === 'active') || s?.[0] || null;
-      setScheme(activeScheme);
-      setCoupon(coup?.[0] || null);
-      if (activeScheme) {
-        const [pmts, reds] = await Promise.all([
-          api(`/scheme_payments?scheme_id=eq.${activeScheme.id}&order=payment_year.asc,payment_month.asc`),
-          api(`/scheme_redemptions?coupon_id=eq.${coup?.[0]?.id || 0}&status=in.(pending,confirmed)`),
-        ]);
-        setPayments(pmts || []);
-        setRedemptions(reds || []);
-      }
+      setCustomer(c?.[0] || null);
+      const allSchemes = s || [];
+      const allCoupons = coup || [];
+      setSchemes(allSchemes);
+      setCoupons(allCoupons);
+
+      // Default: pick the active scheme, else latest
+      const defaultScheme = allSchemes.find(x => x.status === 'active') || allSchemes[0] || null;
+      const defaultId = defaultScheme?.id || null;
+      setSelectedSchemeId(defaultId);
+      if (defaultId) await loadSchemeData(defaultId, allCoupons);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
-  }, [id]);
+  }, [id, loadSchemeData]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  // Switch scheme tab — reload payments + redemptions for the chosen scheme
+  const handleSelectScheme = async (schemeId) => {
+    setSelectedSchemeId(schemeId);
+    setPayments([]);
+    setRedemptions([]);
+    await loadSchemeData(schemeId, coupons);
+  };
+
+  // Add a brand-new scheme to this existing customer
+  const handleAddScheme = async (e) => {
+    e.preventDefault();
+    if (!schemeForm.monthly_amount || !schemeForm.bonus_amount) { setAddErr('All fields are required.'); return; }
+    setAddingScheme(true); setAddErr('');
+    try {
+      const newScheme = await api('/savings_schemes', {
+        method: 'POST',
+        body: JSON.stringify({
+          customer_id:     id,
+          scheme_year:     parseInt(schemeForm.scheme_year),
+          monthly_amount:  parseFloat(schemeForm.monthly_amount),
+          duration_months: parseInt(schemeForm.duration_months),
+          bonus_amount:    parseFloat(schemeForm.bonus_amount),
+        }),
+      });
+      const sch = Array.isArray(newScheme) ? newScheme[0] : newScheme;
+
+      // Generate unique coupon for this scheme
+      let couponCreated = false;
+      for (let attempt = 0; attempt < 3 && !couponCreated; attempt++) {
+        const code = generateCouponCode(schemeForm.scheme_year);
+        try {
+          await api('/scheme_coupons', {
+            method: 'POST',
+            body: JSON.stringify({ scheme_id: sch.id, customer_id: id, coupon_code: code }),
+          });
+          couponCreated = true;
+          toast.success(`Scheme ${schemeForm.scheme_year} added! Coupon: ${code}`);
+        } catch {}
+      }
+      if (!couponCreated) throw new Error('Could not generate unique coupon. Try again.');
+
+      setShowAddScheme(false);
+      await fetchAll();
+      // Switch to the new scheme tab
+      setSelectedSchemeId(sch.id);
+    } catch (e) {
+      setAddErr(e.message || 'Failed to add scheme.');
+    } finally {
+      setAddingScheme(false);
+    }
+  };
 
   const openModal = () => {
     if (!scheme) return;
@@ -4681,7 +4763,7 @@ export function AdminCustomerDetail() {
         }).catch(() => {});
       }
       setShowModal(false);
-      fetchAll();
+      await loadSchemeData(scheme.id, coupons);
     } catch (e) {
       setErr(e.message?.includes('unique') ? 'Payment for this month already recorded.' : (e.message || 'Failed to save.'));
     } finally { setSaving(false); }
@@ -4705,7 +4787,7 @@ export function AdminCustomerDetail() {
   const remainingMonths   = Math.max(0, totalMonths - paidMonths);
   const totalPaid         = confirmedPayments.reduce((s, p) => s + parseFloat(p.amount || 0), 0);
   const totalRedeemed     = redemptions.reduce((s, r) => s + parseFloat(r.redemption_amount || 0), 0);
-  const bonusEligible     = paidMonths >= totalMonths;
+  const bonusEligible     = paidMonths >= totalMonths && totalMonths > 0;
   const bonusAmount       = bonusEligible ? parseFloat(scheme?.bonus_amount || 0) : 0;
   const availableCredit   = Math.max(0, totalPaid + bonusAmount - totalRedeemed);
   const progressPct       = totalMonths > 0 ? Math.min(100, Math.round((paidMonths / totalMonths) * 100)) : 0;
@@ -4718,7 +4800,7 @@ export function AdminCustomerDetail() {
   return (
     <div className="adm-page-container">
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
         <button className="adm-btn adm-btn-secondary" style={{ padding: '6px 12px' }} onClick={() => navigate('/admin/savings/customers')}>
           ← Back
         </button>
@@ -4729,6 +4811,9 @@ export function AdminCustomerDetail() {
           <span className="scheme-coupon-code" style={{ fontSize: 12, marginTop: 2, display: 'inline-block' }}>{customer.customer_id}</span>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+          <button className="adm-btn adm-btn-secondary" onClick={() => { setSchemeForm({ scheme_year: new Date().getFullYear() + 1, monthly_amount: '', duration_months: '9', bonus_amount: '' }); setAddErr(''); setShowAddScheme(true); }}>
+            <Plus size={14} /> Add Scheme
+          </button>
           {scheme && scheme.status !== 'completed' && (
             <button className="adm-btn adm-btn-primary" onClick={openModal}>
               <Plus size={14} /> Record Payment
@@ -4736,6 +4821,30 @@ export function AdminCustomerDetail() {
           )}
         </div>
       </div>
+
+      {/* Scheme Tabs */}
+      {schemes.length > 1 && (
+        <div style={{ display: 'flex', gap: 6, marginBottom: 20, flexWrap: 'wrap' }}>
+          {schemes.map(s => (
+            <button
+              key={s.id}
+              onClick={() => handleSelectScheme(s.id)}
+              style={{
+                padding: '6px 16px', borderRadius: 20, border: '1.5px solid',
+                borderColor: s.id === selectedSchemeId ? '#ff6b35' : '#e5e7eb',
+                background: s.id === selectedSchemeId ? '#fff7ed' : '#fff',
+                color: s.id === selectedSchemeId ? '#ff6b35' : '#64748b',
+                fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer',
+              }}
+            >
+              {s.scheme_year} Scheme
+              <span style={{ marginLeft: 6, fontSize: '0.68rem', padding: '1px 6px', borderRadius: 10, background: s.status === 'active' ? '#dcfce7' : '#f1f5f9', color: s.status === 'active' ? '#16a34a' : '#94a3b8' }}>
+                {s.status}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, marginBottom: 20 }}>
 
@@ -4917,6 +5026,43 @@ export function AdminCustomerDetail() {
                   {saving ? <RefreshCw size={14} className="spinning" /> : <Save size={14} />} {saving ? 'Saving…' : 'Record Payment'}
                 </button>
                 <button type="button" className="adm-btn adm-btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add New Scheme Modal */}
+      {showAddScheme && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ background: '#fff', borderRadius: 16, padding: '28px', width: '100%', maxWidth: 420, boxShadow: '0 20px 60px rgba(0,0,0,0.25)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+              <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0f172a' }}>Add New Scheme — {customer.name}</div>
+              <button onClick={() => setShowAddScheme(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}><X size={20} /></button>
+            </div>
+            <form onSubmit={handleAddScheme} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div>
+                <label className="adm-form-label">Scheme Year *</label>
+                <input type="number" className="adm-form-input" value={schemeForm.scheme_year} onChange={e => setSchemeForm(f => ({ ...f, scheme_year: e.target.value }))} placeholder="e.g. 2028" />
+              </div>
+              <div>
+                <label className="adm-form-label">Monthly Amount (₹) *</label>
+                <input type="number" className="adm-form-input" value={schemeForm.monthly_amount} onChange={e => setSchemeForm(f => ({ ...f, monthly_amount: e.target.value }))} placeholder="e.g. 500" />
+              </div>
+              <div>
+                <label className="adm-form-label">Duration (months) *</label>
+                <input type="number" className="adm-form-input" value={schemeForm.duration_months} onChange={e => setSchemeForm(f => ({ ...f, duration_months: e.target.value }))} placeholder="e.g. 9" />
+              </div>
+              <div>
+                <label className="adm-form-label">Bonus Amount (₹) *</label>
+                <input type="number" className="adm-form-input" value={schemeForm.bonus_amount} onChange={e => setSchemeForm(f => ({ ...f, bonus_amount: e.target.value }))} placeholder="e.g. 500" />
+              </div>
+              {addErr && <div style={{ color: '#dc2626', fontSize: '0.8rem', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '8px 12px' }}>{addErr}</div>}
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button type="submit" className="adm-btn adm-btn-primary" disabled={addingScheme} style={{ flex: 1 }}>
+                  {addingScheme ? <RefreshCw size={14} className="spinning" /> : <Plus size={14} />} {addingScheme ? 'Adding…' : 'Add Scheme & Generate Coupon'}
+                </button>
+                <button type="button" className="adm-btn adm-btn-secondary" onClick={() => setShowAddScheme(false)}>Cancel</button>
               </div>
             </form>
           </div>
